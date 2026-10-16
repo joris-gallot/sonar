@@ -1,0 +1,43 @@
+# sonar + Postgres, for the ops VPS (Dokploy compose service, compose path: deploy/docker-compose.yml).
+# Variables come from the service environment (see deploy/.env.example).
+name: sonar
+
+services:
+  sonar:
+    build:
+      context: ..
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      LOG_LEVEL: info
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: sonar
+      LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:?}
+      LOG_INGEST_TOKENS: ${LOG_INGEST_TOKENS:?}
+    ports:
+      # Bound to the VPS's Tailscale IP only: the UI and log ingest are never on the public interface.
+      - ${TAILSCALE_IP:?}:3100:3100
+
+  postgres:
+    image: postgres:18.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: sonar
+    volumes:
+      # Postgres 18 images keep their data under /var/lib/postgresql/<major>/.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U sonar -d sonar]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:

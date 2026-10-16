@@ -1,0 +1,23 @@
+# Vector on each VPS (Dokploy compose service, compose path: deploy/vector/docker-compose.yml).
+name: vector
+
+services:
+  vector:
+    image: timberio/vector:0.59.0-alpine
+    restart: unless-stopped
+    labels:
+      sonar.ignore: 'true'
+    environment:
+      # vector.yaml reads SONAR_URL and SONAR_TOKEN from here; Vector 0.59+ needs this opt-in for ${VAR}.
+      VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: 'true'
+      # sonar on the tailnet, by Tailscale IP: containers don't resolve MagicDNS names.
+      SONAR_URL: ${SONAR_URL:?}
+      # This VPS's token from LOG_INGEST_TOKENS.
+      SONAR_TOKEN: ${SONAR_TOKEN:?}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./vector.yaml:/etc/vector/vector.yaml:ro
+      - vector-data:/var/lib/vector
+
+volumes:
+  vector-data:

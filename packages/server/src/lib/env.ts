@@ -14,6 +14,8 @@ const envSchema = z.object({
   POSTGRES_HOST: z.string(),
   POSTGRES_PORT: z.coerce.number().int(),
   POSTGRES_DB: z.string(),
+  // Built web app to serve (the Docker image sets it). Unset in dev, where Vite serves the UI.
+  WEB_DIST_DIR: z.string().optional(),
   // Full days of logs kept besides today. At least 1: ingest accepts timestamps from yesterday.
   LOG_RETENTION_DAYS: z.coerce.number().int().min(1),
   // `name:token` pairs, comma-separated (e.g. `ops:abc,apps:def`). The name becomes the log `host`.

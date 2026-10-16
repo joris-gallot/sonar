@@ -6,11 +6,15 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { env } from '../lib/env.ts'
 import { logger } from '../lib/logger.ts'
+import { createRecentKeys, vectorEventKey } from '../logs/dedupe.ts'
 import { logStore } from '../logs/index.ts'
 import { logBus } from '../logs/live.ts'
 import { normalizeVectorEvent, parseBatch } from '../logs/normalize.ts'
 
 const gunzipAsync = promisify(gunzip)
+
+// A few minutes of traffic: enough to catch Vector's re-sent lines, bounded in memory.
+const recentEvents = createRecentKeys(50_000)
 
 // Vector caps an uncompressed batch at 10 MB by default; leave headroom on both sides.
 const MAX_BODY_BYTES = 10 * 1024 * 1024
@@ -68,12 +72,20 @@ logIngest.post(
     }
 
     const receivedAt = new Date()
-    const entries = events.flatMap(event => normalizeVectorEvent(event, host, receivedAt) ?? [])
+    let duplicates = 0
+    const entries = events.flatMap((event) => {
+      const key = vectorEventKey(event)
+      if (key && !recentEvents.add(key)) {
+        duplicates++
+        return []
+      }
+      return normalizeVectorEvent(event, host, receivedAt) ?? []
+    })
     logBus.publish(await logStore.insert(entries))
 
-    const rejected = events.length - entries.length
+    const rejected = events.length - entries.length - duplicates
     if (rejected > 0)
       logger.warn({ host, rejected }, 'dropped invalid log events')
-    return c.json({ accepted: entries.length, rejected })
+    return c.json({ accepted: entries.length, rejected, duplicates })
   },
 )

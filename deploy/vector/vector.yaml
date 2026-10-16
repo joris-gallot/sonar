@@ -1,0 +1,36 @@
+# Ships every container's stdout/stderr on this host to sonar.
+data_dir: /var/lib/vector
+
+sources:
+  docker:
+    type: docker_logs
+
+transforms:
+  # Containers labelled `sonar.ignore=true` (like Vector itself) are not shipped.
+  shipped:
+    type: filter
+    inputs: [docker]
+    condition: '.label."sonar.ignore" != "true"'
+
+sinks:
+  sonar:
+    type: http
+    inputs: [shipped]
+    uri: '${SONAR_URL}/ingest/logs'
+    method: post
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    compression: gzip
+    auth:
+      strategy: bearer
+      token: '${SONAR_TOKEN}'
+    batch:
+      max_bytes: 5000000
+      timeout_secs: 2
+    # Survives sonar downtime and restarts: batches wait on disk and are retried.
+    buffer:
+      type: disk
+      max_size: 536870912
+      when_full: drop_newest

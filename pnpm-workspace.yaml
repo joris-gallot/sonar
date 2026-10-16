@@ -1,3 +1,5 @@
+# Required by `pnpm deploy` (Dockerfile) to produce a self-contained server package.
+injectWorkspacePackages: true
 minimumReleaseAgeExcludePrune: true
 trustPolicy: no-downgrade
 shellEmulator: true

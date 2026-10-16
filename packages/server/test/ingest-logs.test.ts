@@ -50,7 +50,7 @@ describe('log ingest endpoint', () => {
     const res = await post(gzipSync(JSON.stringify(batch)), { 'content-encoding': 'gzip' })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ accepted: 2, rejected: 0 })
+    expect(await res.json()).toEqual({ accepted: 2, rejected: 0, duplicates: 0 })
     const logs = await storedLogs()
     expect(logs.map(l => l.msg).sort()).toEqual(['hello', 'plain line'])
     expect(logs.every(l => l.host === 'apps' && l.service === 'kinora-server')).toBe(true)
@@ -60,8 +60,18 @@ describe('log ingest endpoint', () => {
     const body = [JSON.stringify(vectorEvent('ok')), JSON.stringify({ nope: true })].join('\n')
     const res = await post(body, { 'content-type': 'application/x-ndjson' })
 
-    expect(await res.json()).toEqual({ accepted: 1, rejected: 1 })
+    expect(await res.json()).toEqual({ accepted: 1, rejected: 1, duplicates: 0 })
     expect(await storedLogs()).toHaveLength(1)
+  })
+
+  it('drops lines Vector re-sends for a stopping container', async () => {
+    const line = { ...vectorEvent('last line'), container_id: 'c1' }
+    const first = await post(JSON.stringify([vectorEvent('first'), line, line]))
+    expect(await first.json()).toEqual({ accepted: 2, rejected: 0, duplicates: 1 })
+
+    const again = await post(JSON.stringify([line]))
+    expect(await again.json()).toEqual({ accepted: 0, rejected: 0, duplicates: 1 })
+    expect(await storedLogs()).toHaveLength(2)
   })
 
   it('rejects missing or unknown tokens', async () => {
