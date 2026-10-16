@@ -1,6 +1,6 @@
 import type { SQL } from 'drizzle-orm'
 import type { Db } from '../db/index.ts'
-import { and, desc, eq, gte, ilike, inArray, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, ilike, inArray, lte, sql } from 'drizzle-orm'
 import { logs } from '../db/schemas/index.ts'
 
 // pino's numeric scale, so "warn and above" is a plain `level >= 40`.
@@ -40,7 +40,9 @@ export interface LogFilters {
 
 export interface LogQuery extends LogFilters {
   limit: number
-  // Newest first: the page continues strictly after (older than) this entry.
+  // Newest first by default.
+  order?: 'asc' | 'desc'
+  // The page continues strictly after this entry, in the requested order.
   cursor?: LogCursor
 }
 
@@ -112,14 +114,16 @@ export function createPostgresLogStore(db: Db): LogStore {
     },
 
     async query(query) {
+      const ascending = query.order === 'asc'
       const conditions = filterConditions(query)
       if (query.cursor) {
         const { ts, id } = query.cursor
-        conditions.push(sql`(${logs.ts}, ${logs.id}) < (${ts}, ${id})`)
+        conditions.push(ascending ? sql`(${logs.ts}, ${logs.id}) > (${ts}, ${id})` : sql`(${logs.ts}, ${logs.id}) < (${ts}, ${id})`)
       }
 
+      const direction = ascending ? asc : desc
       // One extra row tells whether another page exists.
-      const rows = await db.select().from(logs).where(and(...conditions)).orderBy(desc(logs.ts), desc(logs.id)).limit(query.limit + 1)
+      const rows = await db.select().from(logs).where(and(...conditions)).orderBy(direction(logs.ts), direction(logs.id)).limit(query.limit + 1)
 
       const entries = rows.slice(0, query.limit)
       const last = entries.at(-1)

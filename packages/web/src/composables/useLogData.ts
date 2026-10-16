@@ -17,6 +17,8 @@ export function useLogData(filters: Ref<LogFilters>) {
 
   const range = computed(() => resolveRange(filters.value.range, now.value))
 
+  const chronological = computed(() => !!filters.value.requestId)
+
   const query = computed(() => {
     const f = filters.value
     return {
@@ -32,7 +34,8 @@ export function useLogData(filters: Ref<LogFilters>) {
 
   const logs = useInfiniteQuery({
     queryKey: ['logs', query],
-    queryFn: ({ pageParam }) => unwrap(api.logs.$get({ query: { ...query.value, limit: PAGE_SIZE, ...(pageParam && { cursor: pageParam }) } })),
+    // A single request reads best in the order it happened.
+    queryFn: ({ pageParam }) => unwrap(api.logs.$get({ query: { ...query.value, limit: PAGE_SIZE, order: chronological.value ? 'asc' : 'desc', ...(pageParam && { cursor: pageParam }) } })),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: page => page.nextCursor ?? undefined,
     placeholderData: keepPreviousData,
@@ -57,5 +60,5 @@ export function useLogData(filters: Ref<LogFilters>) {
     now.value = Date.now()
   }
 
-  return { range, logs, entries, total, histogram, facets, refresh }
+  return { range, logs, entries, total, chronological, histogram, facets, refresh }
 }

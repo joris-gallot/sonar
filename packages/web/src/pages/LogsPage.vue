@@ -22,10 +22,11 @@ const TOP_THRESHOLD_PX = 40
 const LEVEL_CHOICES = LEVELS.filter(l => l.value >= 20 && l.value <= 50)
 
 const { filters, update, setPreset, reset, isFiltered } = useLogFilters()
-const { range, logs, entries, total, histogram, facets, refresh: refreshData } = useLogData(filters)
+const { range, logs, entries, total, chronological, histogram, facets, refresh: refreshData } = useLogData(filters)
 
 const live = ref(false)
-const canGoLive = computed(() => 'preset' in filters.value.range)
+// A single request is over once logged, and live rows only make sense on a sliding range.
+const canGoLive = computed(() => 'preset' in filters.value.range && !filters.value.requestId)
 watch(canGoLive, (allowed) => {
   if (!allowed)
     live.value = false
@@ -157,7 +158,7 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
           :class="live && 'border-sonar/60 text-foreground'"
           :disabled="!canGoLive"
           :aria-pressed="live"
-          :title="canGoLive ? 'Stream new logs as they arrive' : 'Live works with the relative ranges (last 15 minutes, last hour…)'"
+          :title="canGoLive ? 'Stream new logs as they arrive' : filters.requestId ? 'Live is off while showing a single request' : 'Live works with the relative ranges (last 15 minutes, last hour…)'"
           @click="live = !live"
         >
           <span class="relative flex size-2">
@@ -221,7 +222,7 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
 
       <template v-else>
         <p class="flex gap-3 px-4 py-2 text-xs text-muted-foreground tabular-nums sm:px-6">
-          <span>{{ plural(total, 'log') }}, newest first</span>
+          <span>{{ plural(total, 'log') }}, {{ chronological ? 'oldest first' : 'newest first' }}</span>
           <span v-if="tail.status.value === 'connecting'">Connecting to live tail…</span>
           <span v-else-if="tail.status.value === 'live'" class="text-sonar">
             Following new logs<template v-if="tail.entries.value.length">, {{ tail.entries.value.length.toLocaleString() }} so far</template>
@@ -241,10 +242,10 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
         </ul>
         <div ref="sentinel" class="px-6 py-6 text-center text-xs text-muted-foreground">
           <template v-if="logs.isFetchingNextPage.value">
-            Loading older logs…
+            {{ chronological ? 'Loading more logs…' : 'Loading older logs…' }}
           </template>
           <template v-else-if="!logs.hasNextPage.value">
-            Start of the range.
+            {{ chronological ? 'End of the range.' : 'Start of the range.' }}
           </template>
         </div>
       </template>

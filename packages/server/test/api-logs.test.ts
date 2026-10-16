@@ -50,6 +50,16 @@ describe('logs API', () => {
     expect(second.nextCursor).toBeNull()
   })
 
+  it('pages oldest first when asked', async () => {
+    await logStore.insert(Array.from({ length: 3 }, (_, i) => log({ ts: at(`12:00:0${i}`), msg: `log ${i}` })))
+
+    const first = await ok(api.$get({ query: { ...range, limit: '2', order: 'asc' } }))
+    expect(first.entries.map(e => e.msg)).toEqual(['log 0', 'log 1'])
+
+    const second = await ok(api.$get({ query: { ...range, limit: '2', order: 'asc', cursor: first.nextCursor! } }))
+    expect(second.entries.map(e => e.msg)).toEqual(['log 2'])
+  })
+
   it('applies repeated service filters', async () => {
     await logStore.insert([log({ service: 'a' }), log({ service: 'b' }), log({ service: 'c' })])
 

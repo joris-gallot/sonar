@@ -33,6 +33,7 @@ const filtersSchema = liveSchema.extend({
 
 const listSchema = filtersSchema.and(z.object({
   limit: z.coerce.number().int().min(1).max(500).default(100),
+  order: z.enum(['asc', 'desc']).default('desc'),
   cursor: z.string().regex(/^\d+-\d+$/).optional(),
 }))
 
@@ -73,6 +74,7 @@ export const logsApi = new Hono()
     const page = await logStore.query({
       ...toFilters(q),
       limit: q.limit,
+      order: q.order,
       cursor: q.cursor ? decodeCursor(q.cursor) : undefined,
     })
     return c.json({
