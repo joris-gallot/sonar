@@ -20,7 +20,9 @@ Two VPS on a Tailscale network: an ops VPS (Dokploy, sonar) and an apps VPS. The
 
 pnpm workspace monorepo. Node 26, ESM-only, TypeScript strict, ESLint via `@antfu/eslint-config`.
 
-- `packages/server`: Hono on `@hono/node-server`, pino logger, env parsed with zod (`src/lib/env.ts`). Built with tsdown.
+- `packages/server`: Hono on `@hono/node-server`, pino logger, env parsed with zod (`src/lib/env.ts`). No build step: Node runs the TypeScript sources directly (type stripping), so relative imports need explicit `.ts` extensions and only erasable TS syntax is allowed (no enums, no parameter properties).
+- Database: Postgres. Knex runs the migrations (`packages/server/migrations`, raw SQL where Drizzle can't express it, e.g. partitioning); Drizzle is used for queries (`src/db/schemas`).
+- Logs live in `logs`, range-partitioned by UTC day on `ts`, with no default partition: `LogStore.ensurePartitions` must cover a day before rows for it can be inserted. Levels use pino's numeric scale (10 trace … 60 fatal). Access goes through the `LogStore` interface (`src/logs/store.ts`) so the engine can change later.
 - `packages/web`: Vue 3 + vue-router, Tailwind v4, shadcn-vue (new-york, neutral; add components with `pnpm dlx shadcn-vue@latest add <name>` from `packages/web`). Vite proxies `/api` to the server in dev.
 
 Add a `shared` package only when server and web actually share code.
@@ -31,9 +33,12 @@ Run from the repo root.
 
 ```bash
 pnpm install
-pnpm dev:server    # server on :3000 (tsx watch)
+pnpm dev:server    # server on :3100 (node --watch)
 pnpm dev:web       # web on :5173
 pnpm build
 pnpm typecheck
 pnpm lint          # lint:fix to autofix
+pnpm test:integration  # server tests against Postgres (recreates the sonar_test DB)
 ```
+
+Server database (from `packages/server`): copy `.env.example` to `.env`, `docker compose up -d` (Postgres on :5437), then `pnpm migrate` (`pnpm migrate make <name>` to add a migration, `rollback`, `unlock`).

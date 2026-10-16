@@ -1,0 +1,13 @@
+import type { Env } from '../src/lib/env.ts'
+import process from 'node:process'
+
+export const TEST_ENV: Record<keyof Env, string> = {
+  NODE_ENV: 'test',
+  PORT: '3100',
+  LOG_LEVEL: 'warn',
+  POSTGRES_USER: process.env.POSTGRES_USER ?? 'sonar',
+  POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD ?? 'sonar',
+  POSTGRES_HOST: process.env.POSTGRES_HOST ?? 'localhost',
+  POSTGRES_PORT: process.env.POSTGRES_PORT ?? '5437',
+  POSTGRES_DB: 'sonar_test',
+}

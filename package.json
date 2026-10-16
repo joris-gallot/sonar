@@ -15,7 +15,8 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test": "pnpm -r test"
+    "test": "pnpm -r test",
+    "test:integration": "pnpm --filter @sonar/server test:integration"
   },
   "devDependencies": {
     "@antfu/eslint-config": "^9.5.1",
