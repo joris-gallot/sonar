@@ -14,6 +14,8 @@ const envSchema = z.object({
   POSTGRES_HOST: z.string(),
   POSTGRES_PORT: z.coerce.number().int(),
   POSTGRES_DB: z.string(),
+  // Full days of logs kept besides today. At least 1: ingest accepts timestamps from yesterday.
+  LOG_RETENTION_DAYS: z.coerce.number().int().min(1),
   // `name:token` pairs, comma-separated (e.g. `ops:abc,apps:def`). The name becomes the log `host`.
   LOG_INGEST_TOKENS: z.string().transform((value, ctx) => {
     const tokens = new Map<string, string>()

@@ -4,8 +4,7 @@ import { app } from './app.ts'
 import { env } from './lib/env.ts'
 import { logger } from './lib/logger.ts'
 import { logStore } from './logs/index.ts'
-
-const DAY_MS = 24 * 60 * 60 * 1000
+import { runLogMaintenance, scheduleLogMaintenance } from './logs/maintenance.ts'
 
 function start(): void {
   const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
@@ -20,12 +19,15 @@ function start(): void {
   process.on('SIGTERM', () => shutdown('SIGTERM'))
 }
 
-// Yesterday covers late-arriving logs right after midnight UTC; the week ahead keeps ingest
-// working until the daily maintenance job (SON-6) takes over.
-const now = Date.now()
-logStore.ensurePartitions(new Date(now - DAY_MS), new Date(now + 7 * DAY_MS))
-  .then(start)
+// Partitions must exist before the first ingest.
+runLogMaintenance(logStore, new Date(), env.LOG_RETENTION_DAYS)
+  .then((dropped) => {
+    if (dropped.length > 0)
+      logger.info({ dropped }, 'dropped expired log partitions')
+    scheduleLogMaintenance(logStore, env.LOG_RETENTION_DAYS)
+    start()
+  })
   .catch((err) => {
-    logger.fatal({ err }, 'failed to prepare log partitions')
+    logger.fatal({ err }, 'log maintenance failed at startup')
     process.exit(1)
   })

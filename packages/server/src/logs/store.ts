@@ -71,13 +71,17 @@ export interface LogStore {
   facets: (from: Date, to: Date) => Promise<LogFacets>
   // Creates the daily partitions covering [from, to]. Rows outside existing partitions are rejected.
   ensurePartitions: (from: Date, to: Date) => Promise<void>
+  // Drops the daily partitions of days strictly before `day` (UTC) and returns their names.
+  dropPartitionsBefore: (day: Date) => Promise<string[]>
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
 // Stays far below Postgres' 65535 bind parameters per statement.
 const INSERT_CHUNK_SIZE = 1000
 
-function startOfUtcDay(date: Date): Date {
+const PARTITION_NAME = /^logs_(\d{4})(\d{2})(\d{2})$/
+
+export function startOfUtcDay(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
 }
 
@@ -161,6 +165,23 @@ export function createPostgresLogStore(db: Db): LogStore {
         db.selectDistinct({ value: logs.host }).from(logs).where(range).orderBy(logs.host),
       ])
       return { services: services.map(r => r.value), hosts: hosts.map(r => r.value) }
+    },
+
+    async dropPartitionsBefore(day) {
+      const cutoff = startOfUtcDay(day).getTime()
+      const { rows } = await db.execute<{ name: string }>(sql`
+        SELECT c.relname AS name FROM pg_inherits i
+        JOIN pg_class c ON c.oid = i.inhrelid
+        WHERE i.inhparent = 'logs'::regclass
+      `)
+      const expired = rows.map(r => r.name).filter((name) => {
+        const match = PARTITION_NAME.exec(name)
+        return match && Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) < cutoff
+      }).sort()
+      // Dropping a partition is instant whatever its size, unlike a DELETE.
+      for (const name of expired)
+        await db.execute(sql.raw(`DROP TABLE ${name}`))
+      return expired
     },
 
     async ensurePartitions(from, to) {
