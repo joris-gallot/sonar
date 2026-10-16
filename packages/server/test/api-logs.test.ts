@@ -8,6 +8,7 @@ import { app } from '../src/app.ts'
 import { db } from '../src/db/index.ts'
 import { logStore } from '../src/logs/index.ts'
 import { LOG_LEVELS } from '../src/logs/store.ts'
+import { sessionCookie } from './auth-helpers.ts'
 
 const at = (time: string): Date => new Date(`2026-10-16T${time}Z`)
 const range = { from: '2026-10-16T00:00:00Z', to: '2026-10-16T23:59:59Z' }
@@ -16,7 +17,7 @@ function log(overrides: Partial<LogInput> = {}): LogInput {
   return { ts: at('12:00:00'), host: 'apps', service: 'reviu-backend', level: LOG_LEVELS.info, msg: 'ok', requestId: null, attrs: {}, ...overrides }
 }
 
-const api = testClient(app).api.logs
+let api: ReturnType<typeof testClient<typeof app>>['api']['logs']
 
 type OkBody<R> = R extends ClientResponse<infer T, 200, 'json'> ? T : never
 
@@ -28,6 +29,7 @@ async function ok<R extends ClientResponse<unknown, number, 'json'>>(request: Pr
 
 beforeAll(async () => {
   await logStore.ensurePartitions(at('00:00:00'), at('00:00:00'))
+  api = testClient(app, undefined, undefined, { headers: { cookie: await sessionCookie() } }).api.logs
 })
 
 beforeEach(async () => {

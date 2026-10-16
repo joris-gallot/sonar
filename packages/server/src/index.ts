@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { serve } from '@hono/node-server'
 import { app } from './app.ts'
+import { prepareSetup } from './auth/setup.ts'
 import { env } from './lib/env.ts'
 import { logger } from './lib/logger.ts'
 import { logStore } from './logs/index.ts'
@@ -9,6 +10,10 @@ import { runLogMaintenance, scheduleLogMaintenance } from './logs/maintenance.ts
 function start(): void {
   const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
     logger.info(`sonar server running on port ${info.port}`)
+    void prepareSetup().then((code) => {
+      if (code)
+        logger.warn({ setupCode: code }, `No account yet: sign up at ${env.BASE_URL} with setup code ${code}`)
+    })
   })
 
   const shutdown = (signal: string): void => {

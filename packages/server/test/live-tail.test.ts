@@ -5,6 +5,7 @@ import { db } from '../src/db/index.ts'
 import { logStore } from '../src/logs/index.ts'
 import { logBus, matchesFilters } from '../src/logs/live.ts'
 import { LOG_LEVELS } from '../src/logs/store.ts'
+import { sessionCookie } from './auth-helpers.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -49,7 +50,7 @@ async function nextEvent(reader: ReadableStreamDefaultReader<Uint8Array>, event:
 describe('live tail endpoint', () => {
   it('streams newly ingested logs that match the filters', async () => {
     const controller = new AbortController()
-    const res = await app.request('/api/logs/tail?minLevel=40', { signal: controller.signal })
+    const res = await app.request('/api/logs/tail?minLevel=40', { signal: controller.signal, headers: { cookie: await sessionCookie() } })
     expect(res.headers.get('content-type')).toContain('text/event-stream')
     const reader = res.body!.getReader()
     await nextEvent(reader, 'ready')

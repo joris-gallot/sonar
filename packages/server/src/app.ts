@@ -1,13 +1,20 @@
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { logsApi } from './api/logs.ts'
+import { auth } from './auth/index.ts'
+import { requireSession } from './auth/middleware.ts'
+import { hasAccount } from './auth/setup.ts'
 import { logIngest } from './ingest/logs.ts'
 import { env } from './lib/env.ts'
 
-// The /api routes have no auth: the UI is only reachable on the tailnet.
 export const app = new Hono()
   .get('/health', c => c.json({ status: 'ok' }))
+  // Bearer tokens, not sessions: Vector authenticates per host.
   .route('/ingest', logIngest)
+  .on(['GET', 'POST'], '/api/auth/*', c => auth.handler(c.req.raw))
+  // Public: tells the UI whether to show sign-up (first visit) or sign-in.
+  .get('/api/setup', async c => c.json({ needsSetup: !(await hasAccount()) }, 200))
+  .use('/api/logs/*', requireSession)
   .route('/api/logs', logsApi)
 
 export type AppType = typeof app

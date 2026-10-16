@@ -12,6 +12,8 @@ services:
         condition: service_healthy
     environment:
       LOG_LEVEL: info
+      BASE_URL: http://${TAILSCALE_IP:?}:3100
+      AUTH_SECRET: ${AUTH_SECRET:?}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_USER: sonar

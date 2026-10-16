@@ -8,9 +8,10 @@ Both are Dokploy **Compose** services built from this repository.
 1. In Dokploy, create a Compose service on the ops server from this repo, compose path `deploy/docker-compose.yml`.
 2. Set its environment from `deploy/.env.example`:
    - `POSTGRES_PASSWORD`: a long random string.
+   - `AUTH_SECRET`: output of `openssl rand -hex 32`.
    - `LOG_INGEST_TOKENS`: one `name:token` per VPS (`ops:…,apps:…`), tokens from `openssl rand -hex 32`. The name is the `host` shown in sonar.
    - `TAILSCALE_IP`: output of `tailscale ip -4` on the ops VPS.
-3. Deploy, then open `http://<TAILSCALE_IP>:3100` from a device on the tailnet.
+3. Deploy, then open `http://<TAILSCALE_IP>:3100` from a device on the tailnet and create the account. Sonar has a single account; signing up needs the setup code printed in the container logs (`No account yet: … with setup code …`).
 
 The port is bound to the Tailscale IP only, never to the public interface. Tailscale must be up when Docker starts the container; if it isn't, the restart policy retries until it is.
 

@@ -14,6 +14,9 @@ const envSchema = z.object({
   POSTGRES_HOST: z.string(),
   POSTGRES_PORT: z.coerce.number().int(),
   POSTGRES_DB: z.string(),
+  // URL the UI is reached at (dev: the Vite server), used by Better Auth for cookies and origin checks.
+  BASE_URL: z.url(),
+  AUTH_SECRET: z.string().min(32),
   // Built web app to serve (the Docker image sets it). Unset in dev, where Vite serves the UI.
   WEB_DIST_DIR: z.string().optional(),
   // Full days of logs kept besides today. At least 1: ingest accepts timestamps from yesterday.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp, Moon, RefreshCw, Search, Sun, X } from '@lucide/vue'
+import { ArrowUp, LogOut, Moon, RefreshCw, Search, Sun, X } from '@lucide/vue'
 import { onKeyStroke, useDark, useDebounceFn, useIntersectionObserver, usePreferredReducedMotion, useToggle, useWindowScroll } from '@vueuse/core'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import EchoStrip from '@/components/logs/EchoStrip.vue'
@@ -13,6 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useLogData } from '@/composables/useLogData'
 import { useLogFilters } from '@/composables/useLogFilters'
 import { useLogTail } from '@/composables/useLogTail'
+import { signOut } from '@/lib/auth'
 import { plural } from '@/lib/format'
 import { LEVEL_BG, LEVELS } from '@/lib/levels'
 
@@ -66,6 +67,11 @@ watch(live, () => {
 
 function backToTop(): void {
   window.scrollTo({ top: 0, behavior: reducedMotion.value === 'reduce' ? 'auto' : 'smooth' })
+}
+
+async function leave(): Promise<void> {
+  await signOut()
+  window.location.assign('/sign-in')
 }
 
 const isDark = useDark()
@@ -130,6 +136,9 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
           <Button variant="ghost" size="icon" class="size-8" :aria-label="isDark ? 'Use light theme' : 'Use dark theme'" @click="toggleDark()">
             <Sun v-if="isDark" class="size-4" />
             <Moon v-else class="size-4" />
+          </Button>
+          <Button variant="ghost" size="icon" class="size-8" aria-label="Sign out" title="Sign out" @click="leave">
+            <LogOut class="size-4" />
           </Button>
         </div>
       </div>

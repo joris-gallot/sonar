@@ -1,13 +1,16 @@
 import type { LogInput } from '../src/logs/store.ts'
 import { randomUUID } from 'node:crypto'
 import process from 'node:process'
+import { auth } from '../src/auth/index.ts'
+import { hasAccount, prepareSetup, SETUP_CODE_HEADER } from '../src/auth/setup.ts'
 import { db } from '../src/db/index.ts'
 import { logger } from '../src/lib/logger.ts'
 import { logStore } from '../src/logs/index.ts'
 import { LOG_LEVELS } from '../src/logs/store.ts'
 
-// Fills the dev database with a day of realistic logs to work on the UI.
+// Fills the dev database with a day of realistic logs to work on the UI, plus the dev account.
 const HOURS = 24
+const DEV_ACCOUNT = { name: 'Dev', email: 'dev@sonar.local', password: 'password123' }
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const routes = ['GET /api/repos', 'GET /api/pulls/:id', 'POST /api/webhooks/github', 'GET /api/runs', 'POST /api/runs', 'GET /health']
@@ -41,7 +44,18 @@ function requestLogs(service: string, host: string, at: number): LogInput[] {
   return entries
 }
 
+async function seedAccount(): Promise<void> {
+  if (await hasAccount()) {
+    logger.info('an account already exists, skipping the dev account')
+    return
+  }
+  const setupCode = await prepareSetup()
+  await auth.api.signUpEmail({ body: DEV_ACCOUNT, headers: new Headers({ [SETUP_CODE_HEADER]: setupCode! }) })
+  logger.info(`dev account created: ${DEV_ACCOUNT.email} / ${DEV_ACCOUNT.password}`)
+}
+
 async function seed(): Promise<void> {
+  await seedAccount()
   const now = Date.now()
   await logStore.ensurePartitions(new Date(now - DAY_MS), new Date(now))
 
