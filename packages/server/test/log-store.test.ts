@@ -46,7 +46,8 @@ describe('ensurePartitions', () => {
       WHERE p.relname = 'logs' AND c.relkind = 'r'
       ORDER BY 1
     `)
-    expect(rows.map(r => r.name)).toEqual([partitionName(DAY), 'logs_20261017', 'logs_20261018'])
+    // Other test files may have created partitions around "now": only check the ones created here.
+    expect(rows.map(r => r.name)).toEqual(expect.arrayContaining([partitionName(DAY), 'logs_20261017', 'logs_20261018']))
   })
 
   it('rejects rows outside existing partitions', async () => {

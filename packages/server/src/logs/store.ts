@@ -55,6 +55,8 @@ export interface LogStore {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
+// Stays far below Postgres' 65535 bind parameters per statement.
+const INSERT_CHUNK_SIZE = 1000
 
 function startOfUtcDay(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
@@ -71,9 +73,8 @@ function escapeLike(value: string): string {
 export function createPostgresLogStore(db: Db): LogStore {
   return {
     async insert(entries) {
-      if (entries.length === 0)
-        return
-      await db.insert(logs).values(entries)
+      for (let i = 0; i < entries.length; i += INSERT_CHUNK_SIZE)
+        await db.insert(logs).values(entries.slice(i, i + INSERT_CHUNK_SIZE))
     },
 
     async query(query) {

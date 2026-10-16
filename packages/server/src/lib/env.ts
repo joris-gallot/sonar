@@ -14,6 +14,19 @@ const envSchema = z.object({
   POSTGRES_HOST: z.string(),
   POSTGRES_PORT: z.coerce.number().int(),
   POSTGRES_DB: z.string(),
+  // `name:token` pairs, comma-separated (e.g. `ops:abc,apps:def`). The name becomes the log `host`.
+  LOG_INGEST_TOKENS: z.string().transform((value, ctx) => {
+    const tokens = new Map<string, string>()
+    for (const pair of value.split(',').map(p => p.trim()).filter(Boolean)) {
+      const [name, token] = pair.split(':')
+      if (!name || !token || pair.split(':').length !== 2) {
+        ctx.addIssue({ code: 'custom', message: `Invalid LOG_INGEST_TOKENS entry "${pair}", expected name:token` })
+        return z.NEVER
+      }
+      tokens.set(token, name)
+    }
+    return tokens
+  }),
 })
 
 export type Env = z.infer<typeof envSchema>

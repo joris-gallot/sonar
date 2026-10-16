@@ -10,4 +10,5 @@ export const TEST_ENV: Record<keyof Env, string> = {
   POSTGRES_HOST: process.env.POSTGRES_HOST ?? 'localhost',
   POSTGRES_PORT: process.env.POSTGRES_PORT ?? '5437',
   POSTGRES_DB: 'sonar_test',
+  LOG_INGEST_TOKENS: 'apps:test-token-apps,ops:test-token-ops',
 }

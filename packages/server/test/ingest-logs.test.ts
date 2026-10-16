@@ -1,0 +1,88 @@
+import { Buffer } from 'node:buffer'
+import { randomBytes } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
+import { sql } from 'drizzle-orm'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { app } from '../src/app.ts'
+import { db } from '../src/db/index.ts'
+import { logStore } from '../src/logs/index.ts'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function vectorEvent(message: string): Record<string, unknown> {
+  return {
+    message,
+    timestamp: new Date().toISOString(),
+    container_name: '/kinora-server.1.abc',
+    stream: 'stdout',
+    label: { 'com.docker.swarm.service.name': 'kinora-server' },
+  }
+}
+
+async function post(body: string | Uint8Array, headers: Record<string, string> = {}): Promise<Response> {
+  return app.request('/ingest/logs', {
+    method: 'POST',
+    headers: { 'authorization': 'Bearer test-token-apps', 'content-type': 'application/json', ...headers },
+    body,
+  })
+}
+
+async function storedLogs() {
+  const now = Date.now()
+  return (await logStore.query({ from: new Date(now - DAY_MS), to: new Date(now + DAY_MS), limit: 100 })).entries
+}
+
+beforeAll(async () => {
+  await logStore.ensurePartitions(new Date(Date.now() - DAY_MS), new Date(Date.now() + DAY_MS))
+})
+
+beforeEach(async () => {
+  await db.execute(sql`TRUNCATE logs`)
+})
+
+afterAll(async () => {
+  await db.$client.end()
+})
+
+describe('log ingest endpoint', () => {
+  it('stores a gzipped JSON array batch under the host bound to the token', async () => {
+    const batch = [vectorEvent('{"level":30,"msg":"hello"}'), vectorEvent('plain line')]
+    const res = await post(gzipSync(JSON.stringify(batch)), { 'content-encoding': 'gzip' })
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ accepted: 2, rejected: 0 })
+    const logs = await storedLogs()
+    expect(logs.map(l => l.msg).sort()).toEqual(['hello', 'plain line'])
+    expect(logs.every(l => l.host === 'apps' && l.service === 'kinora-server')).toBe(true)
+  })
+
+  it('accepts newline-delimited JSON and skips invalid events', async () => {
+    const body = [JSON.stringify(vectorEvent('ok')), JSON.stringify({ nope: true })].join('\n')
+    const res = await post(body, { 'content-type': 'application/x-ndjson' })
+
+    expect(await res.json()).toEqual({ accepted: 1, rejected: 1 })
+    expect(await storedLogs()).toHaveLength(1)
+  })
+
+  it('rejects missing or unknown tokens', async () => {
+    const body = JSON.stringify([vectorEvent('x')])
+    expect((await post(body, { authorization: '' })).status).toBe(401)
+    expect((await post(body, { authorization: 'Bearer wrong' })).status).toBe(401)
+    expect(await storedLogs()).toHaveLength(0)
+  })
+
+  it('rejects malformed payloads and unsupported encodings', async () => {
+    expect((await post('{"message":')).status).toBe(400)
+    expect((await post('not gzip', { 'content-encoding': 'gzip' })).status).toBe(400)
+    expect((await post('[]', { 'content-encoding': 'br' })).status).toBe(415)
+  })
+
+  it('rejects gzip bombs beyond the decompressed limit', async () => {
+    const huge = gzipSync(Buffer.alloc(25 * 1024 * 1024, 'a'))
+    expect((await post(huge, { 'content-encoding': 'gzip' })).status).toBe(413)
+  })
+
+  it('rejects bodies over the size limit', async () => {
+    expect((await post(randomBytes(11 * 1024 * 1024))).status).toBe(413)
+  })
+})
