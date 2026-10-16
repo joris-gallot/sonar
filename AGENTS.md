@@ -34,7 +34,7 @@ Run from the repo root.
 ```bash
 pnpm install
 pnpm dev:server    # server on :3100 (node --watch)
-pnpm dev:web       # web on :5173
+pnpm dev:web       # web on :5175
 pnpm build
 pnpm typecheck
 pnpm lint          # lint:fix to autofix
