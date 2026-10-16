@@ -28,7 +28,7 @@ export interface LogCursor {
   id: number
 }
 
-export interface LogQuery {
+export interface LogFilters {
   from: Date
   to: Date
   services?: string[]
@@ -36,6 +36,9 @@ export interface LogQuery {
   minLevel?: number
   search?: string
   requestId?: string
+}
+
+export interface LogQuery extends LogFilters {
   limit: number
   // Newest first: the page continues strictly after (older than) this entry.
   cursor?: LogCursor
@@ -46,10 +49,24 @@ export interface LogPage {
   nextCursor: LogCursor | null
 }
 
+export interface HistogramBucket {
+  start: Date
+  // Count per pino level (e.g. { 30: 120, 50: 2 }).
+  levels: Record<number, number>
+}
+
+export interface LogFacets {
+  services: string[]
+  hosts: string[]
+}
+
 // Kept narrow so the backend can move to another engine (e.g. ClickHouse) if volume requires it.
 export interface LogStore {
   insert: (entries: LogInput[]) => Promise<void>
   query: (query: LogQuery) => Promise<LogPage>
+  // Buckets with no logs are omitted.
+  histogram: (filters: LogFilters, bucketMs: number) => Promise<HistogramBucket[]>
+  facets: (from: Date, to: Date) => Promise<LogFacets>
   // Creates the daily partitions covering [from, to]. Rows outside existing partitions are rejected.
   ensurePartitions: (from: Date, to: Date) => Promise<void>
 }
@@ -70,6 +87,21 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, char => `\\${char}`)
 }
 
+function filterConditions(filters: LogFilters): SQL[] {
+  const conditions: SQL[] = [gte(logs.ts, filters.from), lte(logs.ts, filters.to)]
+  if (filters.services?.length)
+    conditions.push(inArray(logs.service, filters.services))
+  if (filters.hosts?.length)
+    conditions.push(inArray(logs.host, filters.hosts))
+  if (filters.minLevel !== undefined)
+    conditions.push(gte(logs.level, filters.minLevel))
+  if (filters.search)
+    conditions.push(ilike(logs.msg, `%${escapeLike(filters.search)}%`))
+  if (filters.requestId)
+    conditions.push(eq(logs.requestId, filters.requestId))
+  return conditions
+}
+
 export function createPostgresLogStore(db: Db): LogStore {
   return {
     async insert(entries) {
@@ -78,17 +110,7 @@ export function createPostgresLogStore(db: Db): LogStore {
     },
 
     async query(query) {
-      const conditions: SQL[] = [gte(logs.ts, query.from), lte(logs.ts, query.to)]
-      if (query.services?.length)
-        conditions.push(inArray(logs.service, query.services))
-      if (query.hosts?.length)
-        conditions.push(inArray(logs.host, query.hosts))
-      if (query.minLevel !== undefined)
-        conditions.push(gte(logs.level, query.minLevel))
-      if (query.search)
-        conditions.push(ilike(logs.msg, `%${escapeLike(query.search)}%`))
-      if (query.requestId)
-        conditions.push(eq(logs.requestId, query.requestId))
+      const conditions = filterConditions(query)
       if (query.cursor) {
         const { ts, id } = query.cursor
         conditions.push(sql`(${logs.ts}, ${logs.id}) < (${ts}, ${id})`)
@@ -103,6 +125,36 @@ export function createPostgresLogStore(db: Db): LogStore {
         entries,
         nextCursor: rows.length > query.limit && last ? { ts: last.ts, id: last.id } : null,
       }
+    },
+
+    async histogram(filters, bucketMs) {
+      // Buckets are aligned on the range start so the first bar starts exactly at `from`.
+      const bucket = sql<Date>`date_bin(${`${bucketMs} milliseconds`}::interval, ${logs.ts}, ${filters.from})`
+      const rows = await db
+        .select({ start: bucket, level: logs.level, count: sql<number>`count(*)::int` })
+        .from(logs)
+        .where(and(...filterConditions(filters)))
+        // Positional: repeating `bucket` would bind new parameters that Postgres can't match to the select.
+        .groupBy(sql`1`, sql`2`)
+        .orderBy(sql`1`)
+
+      const buckets = new Map<number, HistogramBucket>()
+      for (const row of rows) {
+        const start = new Date(row.start)
+        const entry = buckets.get(start.getTime()) ?? { start, levels: {} }
+        entry.levels[row.level] = row.count
+        buckets.set(start.getTime(), entry)
+      }
+      return [...buckets.values()]
+    },
+
+    async facets(from, to) {
+      const range = and(gte(logs.ts, from), lte(logs.ts, to))
+      const [services, hosts] = await Promise.all([
+        db.selectDistinct({ value: logs.service }).from(logs).where(range).orderBy(logs.service),
+        db.selectDistinct({ value: logs.host }).from(logs).where(range).orderBy(logs.host),
+      ])
+      return { services: services.map(r => r.value), hosts: hosts.map(r => r.value) }
     },
 
     async ensurePartitions(from, to) {

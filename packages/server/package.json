@@ -3,15 +3,20 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
+  "exports": {
+    ".": "./src/app.ts"
+  },
   "scripts": {
     "dev": "node --watch src/index.ts",
     "start": "node src/index.ts",
     "typecheck": "tsc --noEmit",
     "migrate": "node scripts/migrate.ts",
-    "test:integration": "vitest run"
+    "test:integration": "vitest run",
+    "seed": "node scripts/seed.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.5",
+    "@hono/zod-validator": "^0.9.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.13",
     "knex": "^3.3.0",

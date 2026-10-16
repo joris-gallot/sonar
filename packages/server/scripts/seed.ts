@@ -1,0 +1,72 @@
+import type { LogInput } from '../src/logs/store.ts'
+import { randomUUID } from 'node:crypto'
+import process from 'node:process'
+import { db } from '../src/db/index.ts'
+import { logger } from '../src/lib/logger.ts'
+import { logStore } from '../src/logs/index.ts'
+import { LOG_LEVELS } from '../src/logs/store.ts'
+
+// Fills the dev database with a day of realistic logs to work on the UI.
+const HOURS = 24
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const routes = ['GET /api/repos', 'GET /api/pulls/:id', 'POST /api/webhooks/github', 'GET /api/runs', 'POST /api/runs', 'GET /health']
+
+function pick<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)]!
+}
+
+function requestLogs(service: string, host: string, at: number): LogInput[] {
+  const requestId = randomUUID().slice(0, 8)
+  const route = pick(routes)
+  const duration = Math.round(5 + Math.random() ** 3 * 2000)
+  const failing = Math.random() < 0.02
+  const docker = { container: `${service}.1.${requestId.slice(0, 4)}`, stream: 'stdout' }
+  const base = { host, service, requestId }
+  const entries: LogInput[] = [
+    { ...base, ts: new Date(at), level: LOG_LEVELS.info, msg: `${route} started`, attrs: { route, docker } },
+  ]
+  if (duration > 1200)
+    entries.push({ ...base, ts: new Date(at + duration / 2), level: LOG_LEVELS.warn, msg: `slow query on ${pick(['pull_requests', 'runs', 'test_results'])}`, attrs: { durationMs: duration, docker } })
+  if (failing) {
+    entries.push({
+      ...base,
+      ts: new Date(at + duration),
+      level: LOG_LEVELS.error,
+      msg: pick(['GitHub API rate limit exceeded', 'connect ECONNREFUSED 10.0.1.4:5432', 'Cannot read properties of undefined (reading \'sha\')']),
+      attrs: { route, err: { type: 'Error', stack: 'Error: boom\n    at handler (src/routes/pulls.ts:42:11)\n    at dispatch (node_modules/hono/dist/compose.js:22:23)' }, docker },
+    })
+  }
+  entries.push({ ...base, ts: new Date(at + duration), level: LOG_LEVELS.info, msg: `${route} ${failing ? 500 : 200} in ${duration}ms`, attrs: { route, status: failing ? 500 : 200, durationMs: duration, docker } })
+  return entries
+}
+
+async function seed(): Promise<void> {
+  const now = Date.now()
+  await logStore.ensurePartitions(new Date(now - DAY_MS), new Date(now))
+
+  const entries: LogInput[] = []
+  for (let t = now - HOURS * 60 * 60 * 1000; t < now; t += 15_000 + Math.random() * 30_000) {
+    // Busier during the day, plus an incident three hours ago.
+    const hour = new Date(t).getHours()
+    const traffic = hour >= 8 && hour <= 22 ? 3 : 1
+    for (let i = 0; i < traffic; i++)
+      entries.push(...requestLogs(pick(['reviu-backend', 'kinora-server']), 'apps', t + Math.random() * 10_000))
+    if (Math.random() < 0.1)
+      entries.push({ ts: new Date(t), host: 'ops', service: 'umami', level: LOG_LEVELS.info, msg: `prisma:query SELECT "website_id" FROM "website" WHERE "share_id" = $1`, requestId: null, attrs: {} })
+    if (Math.abs(now - 3 * 60 * 60 * 1000 - t) < 4 * 60 * 1000)
+      entries.push({ ts: new Date(t), host: 'apps', service: 'kinora-server', level: LOG_LEVELS.fatal, msg: 'database connection pool exhausted', requestId: null, attrs: { poolSize: 10, waiting: 48 } })
+  }
+  entries.push({ ts: new Date(now - 60_000), host: 'ops', service: 'dokploy-traefik', level: LOG_LEVELS.debug, msg: 'Configuration received: {"providerName":"docker","configuration":{"http":{}}}', requestId: null, attrs: {} })
+
+  await logStore.insert(entries)
+  logger.info(`inserted ${entries.length} logs`)
+}
+
+seed()
+  .then(() => db.$client.end())
+  .catch(async (err) => {
+    logger.error({ err }, 'seed failed')
+    await db.$client.end()
+    process.exit(1)
+  })

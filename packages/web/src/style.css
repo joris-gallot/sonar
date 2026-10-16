@@ -1,5 +1,7 @@
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
 
 @import "tailwindcss";
 @import "tw-animate-css";
@@ -42,11 +44,28 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --font-heading: var(--font-sans);
+  --color-sonar: var(--sonar);
+  --color-level-trace: var(--level-trace);
+  --color-level-debug: var(--level-debug);
+  --color-level-info: var(--level-info);
+  --color-level-warn: var(--level-warn);
+  --color-level-error: var(--level-error);
+  --color-level-fatal: var(--level-fatal);
 }
 
 :root {
   --radius: 0.625rem;
+  /* Sonar's own accent (the echo), and one hue per log level, readable on both themes. */
+  --sonar: oklch(0.56 0.1 200);
+  --level-trace: oklch(0.62 0 0);
+  --level-debug: oklch(0.55 0.03 255);
+  --level-info: oklch(0.55 0.11 225);
+  --level-warn: oklch(0.66 0.15 65);
+  --level-error: oklch(0.56 0.21 27);
+  --level-fatal: oklch(0.52 0.23 345);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -81,6 +100,13 @@
 }
 
 .dark {
+  --sonar: oklch(0.76 0.11 195);
+  --level-trace: oklch(0.6 0 0);
+  --level-debug: oklch(0.68 0.03 255);
+  --level-info: oklch(0.74 0.1 220);
+  --level-warn: oklch(0.82 0.14 80);
+  --level-error: oklch(0.7 0.19 25);
+  --level-fatal: oklch(0.72 0.2 345);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

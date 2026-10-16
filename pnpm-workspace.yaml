@@ -7,3 +7,5 @@ packages:
 
 allowBuilds:
   esbuild: true
+  # Picks the Vue 3 entry at install time; @tanstack/vue-query depends on it.
+  vue-demi: true

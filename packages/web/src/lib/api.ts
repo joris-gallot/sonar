@@ -1,0 +1,21 @@
+import type { AppType } from '@sonar/server'
+import type { ClientResponse, InferResponseType } from 'hono/client'
+import { hc } from 'hono/client'
+
+export const api = hc<AppType>('/').api
+
+export type LogEntry = InferResponseType<typeof api.logs.$get, 200>['entries'][number]
+export type Histogram = InferResponseType<typeof api.logs.histogram.$get, 200>
+
+type OkBody<R> = R extends ClientResponse<infer T, 200, 'json'> ? T : never
+
+/** Resolves to the 200 body, or throws with the server's error message. */
+export async function unwrap<R extends ClientResponse<unknown, number, 'json'>>(request: Promise<R>): Promise<OkBody<R>> {
+  const res = await request
+  const body: unknown = await res.json().catch(() => undefined)
+  if (!res.ok) {
+    const message = body && typeof body === 'object' && 'error' in body ? String(body.error) : `HTTP ${res.status}`
+    throw new Error(message)
+  }
+  return body as OkBody<R>
+}
