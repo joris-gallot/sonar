@@ -7,6 +7,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { env } from '../lib/env.ts'
 import { logger } from '../lib/logger.ts'
 import { logStore } from '../logs/index.ts'
+import { logBus } from '../logs/live.ts'
 import { normalizeVectorEvent, parseBatch } from '../logs/normalize.ts'
 
 const gunzipAsync = promisify(gunzip)
@@ -68,7 +69,7 @@ logIngest.post(
 
     const receivedAt = new Date()
     const entries = events.flatMap(event => normalizeVectorEvent(event, host, receivedAt) ?? [])
-    await logStore.insert(entries)
+    logBus.publish(await logStore.insert(entries))
 
     const rejected = events.length - entries.length
     if (rejected > 0)

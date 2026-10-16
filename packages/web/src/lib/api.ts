@@ -2,7 +2,8 @@ import type { AppType } from '@sonar/server'
 import type { ClientResponse, InferResponseType } from 'hono/client'
 import { hc } from 'hono/client'
 
-export const api = hc<AppType>('/').api
+// Absolute base: $url() (used for EventSource) can't build URLs from a relative one.
+export const api = hc<AppType>(window.location.origin).api
 
 export type LogEntry = InferResponseType<typeof api.logs.$get, 200>['entries'][number]
 export type Histogram = InferResponseType<typeof api.logs.histogram.$get, 200>

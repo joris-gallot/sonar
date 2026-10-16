@@ -1,7 +1,10 @@
+import type { LiveFilters } from '../logs/live.ts'
 import type { LogCursor, LogFilters } from '../logs/store.ts'
 import { Hono } from 'hono'
+import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import { logStore } from '../logs/index.ts'
+import { logBus, matchesFilters } from '../logs/live.ts'
 import { validQuery } from './validate.ts'
 
 const MAX_RANGE_MS = 31 * 24 * 60 * 60 * 1000
@@ -9,16 +12,21 @@ const TARGET_BUCKETS = 80
 // "Nice" bucket widths, so bars line up with round times.
 const BUCKET_STEPS_MS = [1, 5, 10, 30, 60, 300, 600, 900, 1800, 3600, 10800, 21600, 43200, 86400].map(s => s * 1000)
 
+const HEARTBEAT_MS = 15_000
+
 const repeated = z.union([z.string(), z.array(z.string())]).transform(v => (Array.isArray(v) ? v : [v]).filter(Boolean)).optional()
 
-const filtersSchema = z.object({
-  from: z.iso.datetime({ offset: true }).transform(v => new Date(v)),
-  to: z.iso.datetime({ offset: true }).transform(v => new Date(v)),
+const liveSchema = z.object({
   service: repeated,
   host: repeated,
   minLevel: z.coerce.number().int().optional(),
   search: z.string().trim().optional(),
   requestId: z.string().trim().optional(),
+})
+
+const filtersSchema = liveSchema.extend({
+  from: z.iso.datetime({ offset: true }).transform(v => new Date(v)),
+  to: z.iso.datetime({ offset: true }).transform(v => new Date(v)),
 }).refine(q => q.from < q.to && q.to.getTime() - q.from.getTime() <= MAX_RANGE_MS, {
   message: '`from` must be before `to`, at most 31 days apart',
 })
@@ -33,16 +41,18 @@ const facetsSchema = z.object({
   to: z.iso.datetime({ offset: true }).transform(v => new Date(v)),
 })
 
-function toFilters(q: z.infer<typeof filtersSchema>): LogFilters {
+function toLiveFilters(q: z.infer<typeof liveSchema>): LiveFilters {
   return {
-    from: q.from,
-    to: q.to,
     services: q.service,
     hosts: q.host,
     minLevel: q.minLevel,
     search: q.search || undefined,
     requestId: q.requestId || undefined,
   }
+}
+
+function toFilters(q: z.infer<typeof filtersSchema>): LogFilters {
+  return { from: q.from, to: q.to, ...toLiveFilters(q) }
 }
 
 const encodeCursor = (cursor: LogCursor): string => `${cursor.ts.getTime()}-${cursor.id}`
@@ -74,6 +84,31 @@ export const logsApi = new Hono()
     const filters = toFilters(c.req.valid('query'))
     const bucketMs = bucketSize(filters.from, filters.to)
     return c.json({ bucketMs, buckets: await logStore.histogram(filters, bucketMs) }, 200)
+  })
+  // Server-sent events: `logs` carries a JSON array of new entries matching the filters.
+  .get('/tail', validQuery(liveSchema), (c) => {
+    const filters = toLiveFilters(c.req.valid('query'))
+    return streamSSE(c, async (stream) => {
+      // Serialize writes: ingest batches and heartbeats can fire concurrently.
+      let writing = Promise.resolve()
+      const send = (event: string, data: string): void => {
+        writing = writing.then(() => stream.writeSSE({ event, data })).catch(() => {})
+      }
+
+      const unsubscribe = logBus.subscribe((entries) => {
+        const matching = entries.filter(entry => matchesFilters(entry, filters))
+        if (matching.length > 0)
+          send('logs', JSON.stringify(matching))
+      })
+      stream.onAbort(unsubscribe)
+
+      send('ready', '')
+      while (!stream.aborted) {
+        await stream.sleep(HEARTBEAT_MS)
+        send('ping', '')
+      }
+      unsubscribe()
+    })
   })
   .get('/facets', validQuery(facetsSchema), async (c) => {
     const { from, to } = c.req.valid('query')

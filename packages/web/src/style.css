@@ -140,7 +140,23 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* A freshly streamed row briefly carries the accent, like an echo coming back. */
+@keyframes echo-in {
+  from {
+    background-color: color-mix(in oklch, var(--sonar) 22%, transparent);
+  }
+}
+
+@utility animate-echo-in {
+  animation: echo-in 1.8s ease-out;
+}
+
 @layer base {
+  /* Live rows are prepended above the viewport: LogsPage compensates the scroll itself. */
+  html {
+    overflow-anchor: none;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }

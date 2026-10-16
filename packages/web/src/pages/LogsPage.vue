@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Moon, RefreshCw, Search, Sun, X } from '@lucide/vue'
-import { onKeyStroke, useDark, useDebounceFn, useIntersectionObserver, useToggle } from '@vueuse/core'
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { ArrowUp, Moon, RefreshCw, Search, Sun, X } from '@lucide/vue'
+import { onKeyStroke, useDark, useDebounceFn, useIntersectionObserver, usePreferredReducedMotion, useToggle, useWindowScroll } from '@vueuse/core'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import EchoStrip from '@/components/logs/EchoStrip.vue'
 import FacetSelect from '@/components/logs/FacetSelect.vue'
 import LogRow from '@/components/logs/LogRow.vue'
@@ -12,14 +12,60 @@ import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useLogData } from '@/composables/useLogData'
 import { useLogFilters } from '@/composables/useLogFilters'
+import { useLogTail } from '@/composables/useLogTail'
 import { plural } from '@/lib/format'
 import { LEVEL_BG, LEVELS } from '@/lib/levels'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+// Below this scroll offset the reader is "at the top" and simply sees new live rows appear.
+const TOP_THRESHOLD_PX = 40
 const LEVEL_CHOICES = LEVELS.filter(l => l.value >= 20 && l.value <= 50)
 
 const { filters, update, setPreset, reset, isFiltered } = useLogFilters()
-const { range, logs, entries, total, histogram, facets, refresh } = useLogData(filters)
+const { range, logs, entries, total, histogram, facets, refresh: refreshData } = useLogData(filters)
+
+const live = ref(false)
+const canGoLive = computed(() => 'preset' in filters.value.range)
+watch(canGoLive, (allowed) => {
+  if (!allowed)
+    live.value = false
+})
+const tail = useLogTail(filters, live)
+
+// The refreshed page includes what was streamed so far.
+function refresh(): void {
+  tail.clear()
+  refreshData()
+}
+
+const streamedIds = computed(() => new Set(tail.entries.value.map(e => e.id)))
+const rows = computed(() => [...tail.entries.value, ...entries.value.filter(e => !streamedIds.value.has(e.id))])
+
+const { y: scrollY } = useWindowScroll()
+const reducedMotion = usePreferredReducedMotion()
+const unseen = ref(0)
+
+// Keep what the reader is looking at in place when rows are prepended above it.
+watch(() => tail.entries.value, (next, previous) => {
+  const added = next.length - previous.length
+  if (added <= 0 || scrollY.value < TOP_THRESHOLD_PX)
+    return
+  const before = document.documentElement.scrollHeight
+  unseen.value += added
+  void nextTick(() => window.scrollBy(0, document.documentElement.scrollHeight - before))
+}, { flush: 'pre' })
+
+watch(scrollY, (y) => {
+  if (y < TOP_THRESHOLD_PX)
+    unseen.value = 0
+})
+watch(live, () => {
+  unseen.value = 0
+})
+
+function backToTop(): void {
+  window.scrollTo({ top: 0, behavior: reducedMotion.value === 'reduce' ? 'auto' : 'smooth' })
+}
 
 const isDark = useDark()
 const toggleDark = useToggle(isDark)
@@ -70,7 +116,7 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
 
 <template>
   <div class="flex min-h-svh flex-col">
-    <header class="z-10 sm:sticky sm:top-0 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+    <header class="z-10 sm:sticky sm:top-0 border-b bg-background">
       <div class="flex items-center gap-3 px-4 pt-3 sm:px-6">
         <div class="flex items-center gap-2 text-sonar">
           <SonarMark class="size-5" />
@@ -104,6 +150,22 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
           </ToggleGroupItem>
         </ToggleGroup>
         <TimeRangePicker :range="filters.range" :resolved="range" @preset="setPreset" @custom="update({ range: $event })" />
+        <Button
+          variant="outline"
+          size="sm"
+          class="gap-2"
+          :class="live && 'border-sonar/60 text-foreground'"
+          :disabled="!canGoLive"
+          :aria-pressed="live"
+          :title="canGoLive ? 'Stream new logs as they arrive' : 'Live works with the relative ranges (last 15 minutes, last hour…)'"
+          @click="live = !live"
+        >
+          <span class="relative flex size-2">
+            <span v-if="tail.status.value === 'live'" class="absolute inline-flex size-full rounded-full bg-sonar opacity-60 motion-safe:animate-ping" />
+            <span class="relative inline-flex size-2 rounded-full" :class="live ? 'bg-sonar' : 'bg-muted-foreground/50'" />
+          </span>
+          Live
+        </Button>
         <Button variant="outline" size="icon" class="size-8" aria-label="Refresh" @click="refresh">
           <RefreshCw class="size-3.5" :class="refreshing && 'animate-spin'" />
         </Button>
@@ -138,7 +200,7 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
         Loading logs…
       </p>
 
-      <div v-else-if="entries.length === 0" class="px-6 py-16 text-sm">
+      <div v-else-if="rows.length === 0 && !live" class="px-6 py-16 text-sm">
         <p class="font-medium">
           No logs match.
         </p>
@@ -158,15 +220,21 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
       </div>
 
       <template v-else>
-        <p class="px-4 py-2 text-xs text-muted-foreground tabular-nums sm:px-6">
-          {{ plural(total, 'log') }}, newest first
+        <p class="flex gap-3 px-4 py-2 text-xs text-muted-foreground tabular-nums sm:px-6">
+          <span>{{ plural(total, 'log') }}, newest first</span>
+          <span v-if="tail.status.value === 'connecting'">Connecting to live tail…</span>
+          <span v-else-if="tail.status.value === 'live'" class="text-sonar">
+            Following new logs<template v-if="tail.entries.value.length">, {{ tail.entries.value.length.toLocaleString() }} so far</template>
+          </span>
+          <span v-else-if="tail.status.value === 'reconnecting'" class="text-level-warn">Live tail lost the connection, retrying…</span>
         </p>
         <ul :class="refreshing && 'opacity-60 transition-opacity'">
           <LogRow
-            v-for="entry in entries"
+            v-for="entry in rows"
             :key="entry.id"
             :entry="entry"
             :show-day="showDay"
+            :class="streamedIds.has(entry.id) && 'motion-safe:animate-echo-in'"
             @filter-request="update({ requestId: $event })"
             @filter-service="update({ services: [$event] })"
           />
@@ -181,5 +249,15 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
         </div>
       </template>
     </main>
+
+    <button
+      v-if="unseen > 0"
+      type="button"
+      class="fixed bottom-6 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-3.5 py-1.5 text-xs font-medium text-background shadow-lg"
+      @click="backToTop"
+    >
+      <ArrowUp class="size-3.5" />
+      {{ plural(unseen, 'new log') }}
+    </button>
   </div>
 </template>

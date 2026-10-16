@@ -62,7 +62,7 @@ export interface LogFacets {
 
 // Kept narrow so the backend can move to another engine (e.g. ClickHouse) if volume requires it.
 export interface LogStore {
-  insert: (entries: LogInput[]) => Promise<void>
+  insert: (entries: LogInput[]) => Promise<LogEntry[]>
   query: (query: LogQuery) => Promise<LogPage>
   // Buckets with no logs are omitted.
   histogram: (filters: LogFilters, bucketMs: number) => Promise<HistogramBucket[]>
@@ -105,8 +105,10 @@ function filterConditions(filters: LogFilters): SQL[] {
 export function createPostgresLogStore(db: Db): LogStore {
   return {
     async insert(entries) {
+      const inserted: LogEntry[] = []
       for (let i = 0; i < entries.length; i += INSERT_CHUNK_SIZE)
-        await db.insert(logs).values(entries.slice(i, i + INSERT_CHUNK_SIZE))
+        inserted.push(...await db.insert(logs).values(entries.slice(i, i + INSERT_CHUNK_SIZE)).returning())
+      return inserted
     },
 
     async query(query) {
