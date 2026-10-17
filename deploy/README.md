@@ -1,19 +1,24 @@
 # Deploying sonar
 
 sonar runs on the ops VPS; Vector runs on every VPS and ships container logs to it over Tailscale.
-Both are Dokploy **Compose** services built from this repository.
+Both are Dokploy **Compose** services whose compose files come from this repository.
 
 ## 1. sonar on the ops VPS
 
-1. In Dokploy, create a Compose service on the ops server from this repo, compose path `deploy/docker-compose.yml`.
+The image is built by GitHub Actions (`Deploy` workflow, run manually), pushed to the private registry, then Dokploy redeploys the compose service.
+
+1. In Dokploy, create a Compose service on the ops server from this repo, compose path `deploy/docker-compose.yml`. Dokploy must be logged in to the registry to pull the image.
 2. Set its environment from `deploy/.env.example`:
+   - `SONAR_IMAGE`: `<registry>/sonar:latest`.
    - `POSTGRES_PASSWORD`: a long random string.
    - `AUTH_SECRET`: output of `openssl rand -hex 32`.
    - `LOG_INGEST_TOKENS`: one `name:token` per VPS (`ops:…,apps:…`), tokens from `openssl rand -hex 32`. The name is the `host` shown in sonar.
+   - `SONAR_DOMAIN`: the UI's public domain, with a DNS record pointing at the ops VPS.
    - `TAILSCALE_IP`: output of `tailscale ip -4` on the ops VPS.
-3. Deploy, then open `http://<TAILSCALE_IP>:3100` from a device on the tailnet and create the account. Sonar has a single account; signing up needs the setup code printed in the container logs (`No account yet: … with setup code …`).
+3. In the GitHub repo, add the secrets `DOCKER_REGISTRY`, `DOCKER_REGISTRY_USERNAME`, `DOCKER_REGISTRY_PASSWORD`, `DOKPLOY_URL`, `DOKPLOY_API_KEY` and `DOKPLOY_COMPOSE_ID` (the compose service's id).
+4. Run the `Deploy` workflow, then open `https://<SONAR_DOMAIN>` and create the account. Sonar has a single account; signing up needs the setup code printed in the container logs (`No account yet: … with setup code …`).
 
-The port is bound to the Tailscale IP only, never to the public interface. Tailscale must be up when Docker starts the container; if it isn't, the restart policy retries until it is.
+The UI goes through Dokploy's Traefik (labels in the compose file, not the Domains tab), with a Let's Encrypt certificate. Traefik doesn't route `/ingest/logs`: log ingest is reachable only on port 3100, bound to the Tailscale IP. Tailscale must be up when Docker starts the container; if it isn't, the restart policy retries until it is. Sign in through the domain: on `http://<TAILSCALE_IP>:3100` the browser drops the secure session cookie.
 
 ## 2. Vector on each VPS (ops and apps)
 

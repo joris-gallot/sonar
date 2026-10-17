@@ -14,7 +14,7 @@ Later: alerts and server metrics (Beszel replacement). Logs come first.
 
 ## Deployment model
 
-Two VPS on a Tailscale network: an ops VPS (Dokploy, sonar) and an apps VPS. The UI and log ingest are reachable only on the tailnet; only the error and event ingest endpoints are exposed publicly, since browsers send them.
+Two VPS on a Tailscale network: an ops VPS (Dokploy, sonar) and an apps VPS. The UI is public behind its login; log ingest is reachable only on the tailnet. The future error and event ingest endpoints will be public, since browsers send them.
 
 ## Stack
 
@@ -39,7 +39,7 @@ Add a `shared` package only when server and web actually share code.
 
 ## Deployment files
 
-`Dockerfile` (repo root) builds one image: the server runs its TS sources and serves `packages/web/dist` (`WEB_DIST_DIR`), and migrations run on every start. `deploy/` holds the Dokploy compose files for sonar + Postgres (bound to the Tailscale IP) and for Vector (`deploy/vector`); see `deploy/README.md`. Vector 0.59+ only interpolates `${VAR}` in its config with `VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true`, set in its compose file.
+`Dockerfile` (repo root) builds one image: the server runs its TS sources and serves `packages/web/dist` (`WEB_DIST_DIR`), and migrations run on every start. `.github/workflows/deploy.yml` (manual) builds it for linux/amd64, pushes it to the private registry and triggers the Dokploy deploy. `deploy/` holds the Dokploy compose files for sonar + Postgres (UI through Traefik labels that exclude `/ingest/logs`, port 3100 bound to the Tailscale IP for Vector) and for Vector (`deploy/vector`); see `deploy/README.md`. Vector 0.59+ only interpolates `${VAR}` in its config with `VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true`, set in its compose file.
 
 ## Commands
 
