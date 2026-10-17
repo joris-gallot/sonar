@@ -3,6 +3,7 @@ import { serve } from '@hono/node-server'
 import { startAlerts } from './alerts/index.ts'
 import { app } from './app.ts'
 import { prepareSetup } from './auth/setup.ts'
+import { scheduleErrorRetention } from './errors/retention.ts'
 import { env } from './lib/env.ts'
 import { logger } from './lib/logger.ts'
 import { logStore } from './logs/index.ts'
@@ -31,6 +32,7 @@ runLogMaintenance(logStore, new Date(), env.LOG_RETENTION_DAYS)
     if (dropped.length > 0)
       logger.info({ dropped }, 'dropped expired log partitions')
     scheduleLogMaintenance(logStore, env.LOG_RETENTION_DAYS)
+    scheduleErrorRetention(env.ERROR_RETENTION_DAYS)
     return startAlerts()
   })
   .then(() => {

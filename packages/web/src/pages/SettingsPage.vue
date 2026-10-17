@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
+import ErrorProjectsSection from '@/components/settings/ErrorProjectsSection.vue'
 import KaneoSection from '@/components/settings/KaneoSection.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -113,6 +114,8 @@ async function remove(): Promise<void> {
           </div>
         </form>
       </section>
+
+      <ErrorProjectsSection class="mt-12" />
 
       <KaneoSection class="mt-12" />
 

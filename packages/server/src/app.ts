@@ -2,6 +2,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 import { alertsApi } from './api/alerts.ts'
+import { errorsApi } from './api/errors.ts'
 import { inboxApi } from './api/inbox.ts'
 import { logsApi } from './api/logs.ts'
 import { settingsApi } from './api/settings.ts'
@@ -10,6 +11,7 @@ import { requireSession, requireSessionOrKey } from './auth/middleware.ts'
 import { hasAccount } from './auth/setup.ts'
 import { inboxIngest } from './ingest/inbox.ts'
 import { logIngest } from './ingest/logs.ts'
+import { sentryIngest } from './ingest/sentry.ts'
 import { env } from './lib/env.ts'
 
 export const app = new Hono()
@@ -38,16 +40,20 @@ export const app = new Hono()
   // One key per app (INBOX_APP_KEYS); the apps' backends relay their users' feedback and crashes.
   .route('/ingest', inboxIngest)
   .on(['GET', 'POST'], '/api/auth/*', c => auth.handler(c.req.raw))
+  // Sentry SDKs post to /api/<project id>/envelope/: authenticated by the DSN's public key.
+  .route('/api', sentryIngest)
   // Public: tells the UI whether to show sign-up (first visit) or sign-in.
   .get('/api/setup', async c => c.json({ needsSetup: !(await hasAccount()) }, 200))
   .use('/api/logs/*', requireSessionOrKey())
   // Agents may triage (change an item's status), not send items to Kaneo.
   .use('/api/inbox/*', requireSessionOrKey(c => c.req.method === 'PATCH'))
   .use('/api/alerts/*', requireSession)
+  .use('/api/errors/*', requireSessionOrKey())
   .use('/api/settings/*', requireSession)
   .route('/api/logs', logsApi)
   .route('/api/alerts', alertsApi)
   .route('/api/inbox', inboxApi)
+  .route('/api/errors', errorsApi)
   .route('/api/settings', settingsApi)
 
 export type AppType = typeof app

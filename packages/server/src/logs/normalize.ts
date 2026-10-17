@@ -1,5 +1,6 @@
 import type { LogInput } from './store.ts'
 import { z } from 'zod'
+import { stripNul } from '../lib/json.ts'
 import { LOG_LEVELS } from './store.ts'
 
 // Event shape of Vector's `docker_logs` source, forwarded as-is by the http sink.
@@ -41,17 +42,6 @@ const CONSUMED_FIELDS = new Set(['level', 'msg', 'message', 'time', 'timestamp',
 const TEXT_LEVEL_TAGGED = /(?:level=|\[)(trace|debug|info|notice|warn(?:ing)?|error|err|fatal|crit(?:ical)?|panic)\b/i
 const TEXT_LEVEL_UPPERCASE = /\b(TRACE|DEBUG|INFO|NOTICE|WARN(?:ING)?|ERROR|FATAL|CRIT(?:ICAL)?|PANIC)\b/
 const TEXT_LEVEL_SCAN_LENGTH = 100
-
-// Postgres rejects NUL in text and jsonb, and one such line would fail its whole batch.
-function stripNul<T>(value: T): T {
-  if (typeof value === 'string')
-    return value.replaceAll('\0', '') as T
-  if (Array.isArray(value))
-    return value.map(stripNul) as T
-  if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [stripNul(k), stripNul(v)])) as T
-  return value
-}
 
 function parseLevel(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value))
