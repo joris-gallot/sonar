@@ -2,6 +2,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 import { alertsApi } from './api/alerts.ts'
+import { analyticsApi } from './api/analytics.ts'
 import { errorsApi } from './api/errors.ts'
 import { inboxApi } from './api/inbox.ts'
 import { logsApi } from './api/logs.ts'
@@ -9,6 +10,7 @@ import { settingsApi } from './api/settings.ts'
 import { auth } from './auth/index.ts'
 import { requireSession, requireSessionOrKey } from './auth/middleware.ts'
 import { hasAccount } from './auth/setup.ts'
+import { analyticsIngest } from './ingest/analytics.ts'
 import { inboxIngest } from './ingest/inbox.ts'
 import { logIngest } from './ingest/logs.ts'
 import { sentryUpload } from './ingest/sentry-upload.ts'
@@ -16,6 +18,11 @@ import { sentryIngest } from './ingest/sentry.ts'
 import { env } from './lib/env.ts'
 
 export const app = new Hono()
+  // Sites embed the tracker from their own origin. Registered before secureHeaders so this runs after it.
+  .use('/script.js', async (c, next) => {
+    await next()
+    c.header('Cross-Origin-Resource-Policy', 'cross-origin')
+  })
   // A private tool: robots.txt asks crawlers to stay out, this keeps out of indexes a page linked from elsewhere.
   .use(async (c, next) => {
     await next()
@@ -40,6 +47,8 @@ export const app = new Hono()
   .route('/ingest', logIngest)
   // One key per app (INBOX_APP_KEYS); the apps' backends relay their users' feedback and crashes.
   .route('/ingest', inboxIngest)
+  // Public website tracker (/script.js) and its ingest (/ingest/events), for the sites' visitors.
+  .route('/', analyticsIngest)
   .on(['GET', 'POST'], '/api/auth/*', c => auth.handler(c.req.raw))
   // Sentry SDKs post to /api/<project id>/envelope/: authenticated by the DSN's public key.
   .route('/api', sentryIngest)
@@ -53,11 +62,13 @@ export const app = new Hono()
   .use('/api/alerts/*', requireSession)
   // Agents may triage issues (change their status), not manage projects.
   .use('/api/errors/*', requireSessionOrKey(c => c.req.method === 'PATCH' && c.req.path.startsWith('/api/errors/issues/')))
+  .use('/api/traffic/*', requireSessionOrKey())
   .use('/api/settings/*', requireSession)
   .route('/api/logs', logsApi)
   .route('/api/alerts', alertsApi)
   .route('/api/inbox', inboxApi)
   .route('/api/errors', errorsApi)
+  .route('/api/traffic', analyticsApi)
   .route('/api/settings', settingsApi)
 
 export type AppType = typeof app

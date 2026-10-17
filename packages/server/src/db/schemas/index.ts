@@ -1,4 +1,5 @@
 export * from './alerts.ts'
+export * from './analytics.ts'
 export * from './auth.ts'
 export * from './errors.ts'
 export * from './inbox.ts'

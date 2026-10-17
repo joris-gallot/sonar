@@ -1,10 +1,11 @@
 import type { LogInput } from '../src/logs/store.ts'
 import { randomUUID } from 'node:crypto'
 import process from 'node:process'
+import { createSite, recordWebEvent } from '../src/analytics/store.ts'
 import { auth } from '../src/auth/index.ts'
 import { hasAccount, prepareSetup, SETUP_CODE_HEADER } from '../src/auth/setup.ts'
 import { db } from '../src/db/index.ts'
-import { inboxItem } from '../src/db/schemas/index.ts'
+import { inboxItem, site } from '../src/db/schemas/index.ts'
 import { recordCrash, recordFeedback } from '../src/inbox/store.ts'
 import { logger } from '../src/lib/logger.ts'
 import { logStore } from '../src/logs/index.ts'
@@ -81,9 +82,48 @@ async function seedInbox(): Promise<void> {
   logger.info('inserted inbox examples')
 }
 
+const PAGES = ['/', '/', '/', '/pricing', '/download', '/blog/reviu-1-0', '/vs/github', '/changelog']
+const REFERRERS = [null, null, null, 'news.ycombinator.com', 'google.com', 'github.com', 'x.com', 'reddit.com']
+const CLIENTS = [
+  { browser: 'chrome', os: 'Mac OS', device: 'desktop' },
+  { browser: 'safari', os: 'iOS', device: 'mobile' },
+  { browser: 'firefox', os: 'Linux', device: 'desktop' },
+  { browser: 'chrome', os: 'Windows 10', device: 'desktop' },
+  { browser: 'chrome', os: 'Android OS', device: 'mobile' },
+]
+const COUNTRIES = ['FR', 'FR', 'US', 'US', 'DE', 'GB', 'CA', 'JP']
+
+/** A week of visits on a site, so the analytics pages have something to show. */
+async function seedAnalytics(): Promise<void> {
+  if ((await db.select({ id: site.id }).from(site).limit(1)).length) {
+    logger.info('a website already exists, skipping the analytics examples')
+    return
+  }
+  const { id } = await createSite({ name: 'reviu.dev', domains: ['reviu.dev'] })
+  const now = Date.now()
+  let events = 0
+  for (let v = 0; v < 400; v++) {
+    const at = now - Math.random() ** 1.5 * 7 * DAY_MS
+    const client = pick(CLIENTS)
+    const visitor = { siteId: id, visitorId: randomUUID().replaceAll('-', ''), hostname: 'reviu.dev', query: null, title: 'reviu', ...client, country: pick(COUNTRIES), language: pick(['en-US', 'fr-FR', 'de-DE']), screen: client.device === 'mobile' ? '390x844' : '1512x982' }
+    const pages = 1 + Math.floor(Math.random() ** 2 * 5)
+    for (let p = 0; p < pages; p++) {
+      const ts = new Date(at + p * 40_000)
+      await recordWebEvent({ ...visitor, ts, name: null, path: p === 0 ? pick(PAGES) : pick(PAGES.slice(3)), referrerDomain: p === 0 ? pick(REFERRERS) : null, referrerPath: null, data: null })
+      events++
+      if (Math.random() < 0.25) {
+        await recordWebEvent({ ...visitor, ts: new Date(ts.getTime() + 5_000), name: pick(['download-hero', 'see-pricing-hero', 'download-blog-reviu-1-0']), path: '/', referrerDomain: null, referrerPath: null, data: { os: pick(['mac', 'linux', 'windows']) } })
+        events++
+      }
+    }
+  }
+  logger.info(`inserted ${events} website events`)
+}
+
 async function seed(): Promise<void> {
   await seedAccount()
   await seedInbox()
+  await seedAnalytics()
   const now = Date.now()
   await logStore.ensurePartitions(new Date(now - DAY_MS), new Date(now))
 

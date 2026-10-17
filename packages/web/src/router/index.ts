@@ -9,6 +9,7 @@ export const router = createRouter({
     { path: '/inbox/:id(\\d+)', name: 'inbox-item', component: () => import('@/pages/InboxPage.vue'), props: true },
     { path: '/errors', name: 'errors', component: () => import('@/pages/ErrorsPage.vue') },
     { path: '/errors/:id(\\d+)', name: 'error-issue', component: () => import('@/pages/ErrorsPage.vue'), props: true },
+    { path: '/traffic', name: 'traffic', component: () => import('@/pages/TrafficPage.vue') },
     { path: '/alerts', name: 'alerts', component: () => import('@/pages/AlertsPage.vue') },
     { path: '/settings', name: 'settings', component: () => import('@/pages/SettingsPage.vue') },
     { path: '/sign-in', name: 'sign-in', component: () => import('@/pages/AuthPage.vue'), props: { mode: 'sign-in' }, meta: { public: true } },
