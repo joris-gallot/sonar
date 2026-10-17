@@ -62,7 +62,8 @@ function culpritOf(event: Json, main: Json | undefined): string | undefined {
     return undefined
   const where = text(frame.module) ?? text(frame.filename) ?? text(frame.abs_path)
   const line = typeof frame.lineno === 'number' ? `:${frame.lineno}` : ''
-  const fn = text(frame.function)
+  // SDKs send `?` or `<anonymous>` for unnamed functions: no name worth showing.
+  const fn = text(frame.function)?.replace(/^(?:\?|<anonymous>)$/, '') || undefined
   const place = where && `${where}${line}`
   if (fn && place)
     return `${fn} (${place})`

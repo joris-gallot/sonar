@@ -80,6 +80,11 @@ describe('normalizeEvent', () => {
     })
   })
 
+  it('leaves out the placeholder names SDKs give anonymous functions', () => {
+    const anonymous = { exception: { values: [{ type: 'Error', value: 'x', stacktrace: { frames: [{ function: '?', filename: '/app/[eval1]', lineno: 5, in_app: true }] } }] } }
+    expect(normalizeEvent(anonymous, 1, 'abc', receivedAt)?.culprit).toBe('/app/[eval1]:5')
+  })
+
   it('handles message events, missing fields and odd values', () => {
     const row = normalizeEvent({ message: { formatted: 'Payment\nfailed' }, level: 'WARNING', timestamp: '2099-01-01T00:00:00Z' }, 1, 'abc', receivedAt)
     expect(row).toMatchObject({ eventId: 'abc', title: 'Payment failed', level: 'warning', ts: receivedAt, culprit: null, tags: {} })
