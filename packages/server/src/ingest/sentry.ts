@@ -9,6 +9,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { EnvelopeError, parseEnvelope } from '../errors/envelope.ts'
 import { normalizeEvent } from '../errors/normalize.ts'
 import { issueMessage, notifyIssue } from '../errors/notify.ts'
+import { symbolicate } from '../errors/sourcemaps.ts'
 import { findProject, recordEvent } from '../errors/store.ts'
 import { logger } from '../lib/logger.ts'
 
@@ -157,15 +158,20 @@ export const sentryIngest = new Hono()
       const project = await authenticate(c, c.req.param('projectId'), envelope.headers.dsn)
       const receivedAt = new Date()
       const envelopeEventId = typeof envelope.headers.event_id === 'string' ? envelope.headers.event_id : undefined
-      const events = envelope.items.flatMap((item) => {
+      const events: NewErrorEvent[] = []
+      for (const item of envelope.items) {
         if (item.type !== 'event')
-          return []
+          continue
         const event = parseJson(item.payload)
+        // Before normalizing: the title, culprit and grouping read the original frames.
+        if (event)
+          await symbolicate(event)
         const row = event && normalizeEvent(event, project.id, envelopeEventId, receivedAt)
-        if (!row)
+        if (row)
+          events.push(row)
+        else
           logger.warn({ projectId: project.id }, 'dropped an unreadable error event')
-        return row ? [row] : []
-      })
+      }
       return await store(c, project.id, project.name, events, envelopeEventId ?? events[0]?.eventId)
     }
     catch (err) {
@@ -179,6 +185,7 @@ export const sentryIngest = new Hono()
       if (!event)
         throw new IngestError(400, 'invalid event')
       const project = await authenticate(c, c.req.param('projectId'))
+      await symbolicate(event)
       const row = normalizeEvent(event, project.id, undefined, new Date())
       if (!row)
         throw new IngestError(400, 'event without an id')

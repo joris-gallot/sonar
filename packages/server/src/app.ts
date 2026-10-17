@@ -11,6 +11,7 @@ import { requireSession, requireSessionOrKey } from './auth/middleware.ts'
 import { hasAccount } from './auth/setup.ts'
 import { inboxIngest } from './ingest/inbox.ts'
 import { logIngest } from './ingest/logs.ts'
+import { sentryUpload } from './ingest/sentry-upload.ts'
 import { sentryIngest } from './ingest/sentry.ts'
 import { env } from './lib/env.ts'
 
@@ -42,6 +43,8 @@ export const app = new Hono()
   .on(['GET', 'POST'], '/api/auth/*', c => auth.handler(c.req.raw))
   // Sentry SDKs post to /api/<project id>/envelope/: authenticated by the DSN's public key.
   .route('/api', sentryIngest)
+  // Source map uploads from sentry-cli (bundler plugins), authenticated by a sonar API key.
+  .route('/api/0', sentryUpload)
   // Public: tells the UI whether to show sign-up (first visit) or sign-in.
   .get('/api/setup', async c => c.json({ needsSetup: !(await hasAccount()) }, 200))
   .use('/api/logs/*', requireSessionOrKey())

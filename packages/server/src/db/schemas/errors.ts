@@ -1,5 +1,6 @@
+import type { Buffer } from 'node:buffer'
 import { sql } from 'drizzle-orm'
-import { bigint, bigserial, index, integer, jsonb, pgTable, serial, text, timestamp, unique } from 'drizzle-orm/pg-core'
+import { bigint, bigserial, customType, index, integer, jsonb, pgTable, serial, text, timestamp, unique } from 'drizzle-orm/pg-core'
 
 // Created by migrations/20261017180000_create_errors.ts.
 export const errorProject = pgTable('error_project', {
@@ -59,3 +60,22 @@ export const errorEvent = pgTable('error_event', {
 export type ErrorProject = typeof errorProject.$inferSelect
 export type ErrorEvent = typeof errorEvent.$inferSelect
 export type ErrorIssue = typeof errorIssue.$inferSelect
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
+
+// Created by migrations/20261017200000_create_sourcemaps.ts.
+export const uploadChunk = pgTable('upload_chunk', {
+  checksum: text().primaryKey(),
+  data: bytea().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const sourceMap = pgTable('source_map', {
+  id: bigserial({ mode: 'number' }).primaryKey(),
+  debugId: text('debug_id').unique(),
+  release: text(),
+  url: text().notNull(),
+  content: text().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [index('source_map_release_url_idx').on(table.release, table.url)])

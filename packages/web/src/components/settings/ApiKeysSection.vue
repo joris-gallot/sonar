@@ -44,7 +44,7 @@ function revoke(id: string, keyName: string | null): void {
     </h2>
     <p class="mt-1 text-sm text-muted-foreground">
       Let coding agents search your logs, inbox and errors through the sonar MCP server (setup in <span class="font-mono text-xs">packages/mcp/README.md</span>).
-      Keys can read logs, the inbox and errors and triage inbox items and issues; they can't change alerts or settings.
+      Keys can read logs, the inbox and errors, triage inbox items and issues, and upload source maps; they can't change alerts or settings.
     </p>
 
     <form class="mt-5 flex flex-wrap items-end gap-2" @submit.prevent="create">

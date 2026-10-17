@@ -14,6 +14,7 @@ const createProject = useCreateErrorProject()
 const deleteProject = useDeleteErrorProject()
 const { copy, copied, text: copiedText } = useClipboard({ legacy: true })
 
+const origin = window.location.origin
 const name = ref('')
 const error = ref('')
 
@@ -43,6 +44,19 @@ function remove(project: ErrorProject): void {
     <p class="mt-1 text-sm text-muted-foreground">
       One project per app, each with its Sentry DSN: the apps keep their Sentry SDKs and send errors here.
     </p>
+    <details class="mt-3 text-sm">
+      <summary class="cursor-pointer text-muted-foreground hover:text-foreground">
+        Readable stack traces for front-ends (source maps)
+      </summary>
+      <p class="mt-2 text-muted-foreground">
+        Keep <span class="font-mono text-xs">@sentry/vite-plugin</span> and point it here: minified frames are mapped back to the source when errors come in.
+        The auth token is an API key from below.
+      </p>
+      <pre class="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">SENTRY_URL={{ origin }}
+SENTRY_ORG=sonar
+SENTRY_PROJECT=&lt;project name&gt;
+SENTRY_AUTH_TOKEN=&lt;API key&gt;</pre>
+    </details>
 
     <form class="mt-5 flex flex-wrap items-end gap-2" @submit.prevent="create">
       <div class="grid min-w-60 flex-1 gap-1.5">
