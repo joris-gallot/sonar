@@ -1,6 +1,7 @@
+import { apiKeyClient } from '@better-auth/api-key/client'
 import { createAuthClient } from 'better-auth/vue'
 
-export const authClient = createAuthClient({ baseURL: window.location.origin })
+export const authClient = createAuthClient({ baseURL: window.location.origin, plugins: [apiKeyClient()] })
 
 export interface SessionUser {
   email: string

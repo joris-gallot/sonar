@@ -1,3 +1,4 @@
+import { apiKey } from '@better-auth/api-key'
 import { APIError, betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { createAuthMiddleware } from 'better-auth/api'
@@ -11,6 +12,10 @@ export const auth = betterAuth({
   secret: env.AUTH_SECRET,
   basePath: '/api/auth',
   emailAndPassword: { enabled: true },
+  plugins: [
+    // Agent tokens (MCP). The plugin's default limit of 10 requests a day would stop an agent mid-debug.
+    apiKey({ defaultPrefix: 'sonar_', startingCharactersConfig: { charactersLength: 10 }, rateLimit: { enabled: false } }),
+  ],
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       // A header, not a body field: the sign-up body is validated against the user fields.

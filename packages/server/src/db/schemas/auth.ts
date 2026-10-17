@@ -1,4 +1,4 @@
-import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
 
 // Better Auth core tables, created by migrations/20261016212844_create_auth_tables.ts.
 export const user = pgTable('user', {
@@ -46,3 +46,33 @@ export const verification = pgTable('verification', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, table => [index('verification_identifier_idx').on(table.identifier)])
+
+// @better-auth/api-key plugin, created by migrations/20261017150000_create_apikey.ts.
+export const apikey = pgTable('apikey', {
+  id: text().primaryKey(),
+  configId: text('config_id').notNull().default('default'),
+  name: text(),
+  start: text(),
+  prefix: text(),
+  key: text().notNull(),
+  referenceId: text('reference_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  refillInterval: integer('refill_interval'),
+  refillAmount: integer('refill_amount'),
+  lastRefillAt: timestamp('last_refill_at', { withTimezone: true }),
+  enabled: boolean().default(true),
+  rateLimitEnabled: boolean('rate_limit_enabled').default(true),
+  rateLimitTimeWindow: integer('rate_limit_time_window').default(86400000),
+  rateLimitMax: integer('rate_limit_max').default(10),
+  requestCount: integer('request_count').default(0),
+  remaining: integer(),
+  lastRequest: timestamp('last_request', { withTimezone: true }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  permissions: text(),
+  metadata: text(),
+}, table => [
+  index('apikey_config_id_idx').on(table.configId),
+  index('apikey_reference_id_idx').on(table.referenceId),
+  index('apikey_key_idx').on(table.key),
+])

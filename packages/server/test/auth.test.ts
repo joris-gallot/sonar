@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { app } from '../src/app.ts'
+import { auth } from '../src/auth/index.ts'
+import { API_KEY_HEADER } from '../src/auth/middleware.ts'
 import { prepareSetup, SETUP_CODE_HEADER } from '../src/auth/setup.ts'
 import { db } from '../src/db/index.ts'
 import { sessionCookie, TEST_ACCOUNT } from './auth-helpers.ts'
@@ -55,5 +57,21 @@ describe('single-user auth', () => {
     const cookie = await sessionCookie()
     const res = await app.request('/api/logs/facets?from=2026-10-16T00:00:00Z&to=2026-10-16T01:00:00Z', { headers: { cookie } })
     expect(res.status).toBe(200)
+  })
+
+  it('lets API keys read logs, nothing else, until revoked', async () => {
+    const headers = new Headers({ cookie: await sessionCookie() })
+    const created = await auth.api.createApiKey({ body: { name: 'agent' }, headers })
+    expect(created.key).toMatch(/^sonar_/)
+    const withKey = { headers: { [API_KEY_HEADER]: created.key } }
+    const facets = '/api/logs/facets?from=2026-10-16T00:00:00Z&to=2026-10-16T01:00:00Z'
+
+    expect((await app.request(facets, withKey)).status).toBe(200)
+    expect((await app.request('/api/logs', { ...withKey, method: 'POST' })).status).toBe(403)
+    expect((await app.request('/api/alerts/rules', withKey)).status).toBe(401)
+    expect((await app.request(facets, { headers: { [API_KEY_HEADER]: 'sonar_wrong' } })).status).toBe(401)
+
+    await auth.api.deleteApiKey({ body: { keyId: created.id }, headers })
+    expect((await app.request(facets, withKey)).status).toBe(401)
   })
 })
