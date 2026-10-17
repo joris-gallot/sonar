@@ -16,7 +16,8 @@ export const crashSchema = z.looseObject({
   message: z.string().trim().min(1).max(2000),
   // Where it happened in the code (panic location, top in-app frame).
   location: optionalText(1000),
-  backtrace: optionalText(40_000),
+  // Not trimmed: the first frame's indentation lines it up with the others.
+  backtrace: z.string().max(40_000).optional(),
   appVersion: optionalText(64),
   os: optionalText(64),
   osVersion: optionalText(200),

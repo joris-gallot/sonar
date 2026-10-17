@@ -47,7 +47,7 @@ describe('inbox ingest', () => {
   })
 
   it('groups crashes by message and location, keeping every report as sent', async () => {
-    await send('crashes', crash)
+    await send('crashes', { ...crash, backtrace: '   0: std::panicking\n   1: reviu::diff' })
     await send('crashes', { ...crash, appVersion: '1.2.9' })
     await send('crashes', { ...crash, location: 'src/other.rs:1:1' })
 
@@ -58,6 +58,7 @@ describe('inbox ingest', () => {
 
     const detail = await api(`/${group.id}`)
     expect(detail.body.reports).toHaveLength(2)
+    expect(detail.body.reports[1].payload.backtrace).toBe('   0: std::panicking\n   1: reviu::diff')
     expect(detail.body.reports[0].payload).toMatchObject({ appVersion: '1.2.9', workspaceContext: { dockTab: 'changes' } })
   })
 
