@@ -28,6 +28,7 @@ services:
       - ${TAILSCALE_IP:?}:3100:3100
     networks: [default, dokploy-network]
     labels:
+      - sonar.service=sonar
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
       # Everything but log ingest, which only Vector calls, over Tailscale.
@@ -40,6 +41,8 @@ services:
   sonar-postgres:
     image: postgres:18.6-alpine
     restart: unless-stopped
+    labels:
+      - sonar.service=sonar-postgres
     environment:
       POSTGRES_USER: sonar
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
