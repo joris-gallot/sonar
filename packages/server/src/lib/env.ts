@@ -42,6 +42,8 @@ const envSchema = z.object({
   LOG_RETENTION_DAYS: z.coerce.number().int().min(1),
   // Days of Sentry error events kept (they are few and worth more history than logs).
   ERROR_RETENTION_DAYS: z.coerce.number().int().min(1),
+  // Days of website pageviews and events kept.
+  TRAFFIC_RETENTION_DAYS: z.coerce.number().int().min(1),
   // `name:token` pairs, comma-separated (e.g. `ops:abc,apps:def`). The name becomes the log `host`.
   LOG_INGEST_TOKENS: namedTokens('LOG_INGEST_TOKENS'),
   // Same format, one per app sending feedback and crash reports (e.g. `reviu:abc,kinora:def`). Unset: no app can.

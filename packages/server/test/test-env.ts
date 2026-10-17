@@ -17,5 +17,6 @@ export const TEST_ENV: Record<keyof Env, string> = {
   INBOX_APP_KEYS: 'reviu:test-key-reviu,kinora:test-key-kinora',
   LOG_RETENTION_DAYS: '14',
   ERROR_RETENTION_DAYS: '90',
+  TRAFFIC_RETENTION_DAYS: '180',
   WEB_DIST_DIR: '',
 }

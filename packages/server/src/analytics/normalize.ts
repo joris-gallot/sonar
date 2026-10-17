@@ -53,8 +53,16 @@ export function parseReferrer(referrer: string | undefined, hostname: string | u
 }
 
 /** Browser, OS and device class from the user agent and screen; undefined for bots. */
+// Native apps that post events themselves name themselves `App/1.2.3 (os)`. Requiring the
+// parenthesised OS keeps scripts like curl/x or python-requests/x out.
+const APP_AGENT = /^([\w.-]+)\/[\w.+-]+ \(([^;)]+)\)/
+const APP_OS: Record<string, string> = { macos: 'Mac OS', windows: 'Windows', linux: 'Linux' }
+
 export function parseClient(userAgent: string, screen: string | undefined): { browser: string | null, os: string | null, device: string } | undefined {
   const client = detect(userAgent)
+  const app = !client && userAgent.match(APP_AGENT)
+  if (app)
+    return { browser: app[1]!.toLowerCase(), os: APP_OS[app[2]!.toLowerCase()] ?? app[2]!, device: 'desktop' }
   if (!client || client.type === 'bot' || client.type === 'bot-device' || /bot|crawler|spider|headless/i.test(userAgent))
     return undefined
   const os = client.os ?? null

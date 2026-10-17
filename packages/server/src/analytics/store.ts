@@ -46,6 +46,11 @@ export async function deleteSite(id: string): Promise<boolean> {
   return deleted.length > 0
 }
 
+export async function deleteWebEventsBefore(cutoff: Date): Promise<number> {
+  const result = await db.delete(webEvent).where(lt(webEvent.ts, cutoff))
+  return result.rowCount ?? 0
+}
+
 export type NewWebEvent = Omit<typeof webEvent.$inferInsert, 'id' | 'visitId'>
 
 /** Stores an event in the visitor's current visit, or opens a new one after 30 minutes of inactivity. */

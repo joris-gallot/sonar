@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { serve } from '@hono/node-server'
 import { startAlerts } from './alerts/index.ts'
+import { scheduleTrafficRetention } from './analytics/retention.ts'
 import { app } from './app.ts'
 import { prepareSetup } from './auth/setup.ts'
 import { scheduleErrorRetention } from './errors/retention.ts'
@@ -33,6 +34,7 @@ runLogMaintenance(logStore, new Date(), env.LOG_RETENTION_DAYS)
       logger.info({ dropped }, 'dropped expired log partitions')
     scheduleLogMaintenance(logStore, env.LOG_RETENTION_DAYS)
     scheduleErrorRetention(env.ERROR_RETENTION_DAYS)
+    scheduleTrafficRetention(env.TRAFFIC_RETENTION_DAYS)
     return startAlerts()
   })
   .then(() => {

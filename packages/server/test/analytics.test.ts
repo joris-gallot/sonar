@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { deleteWebEventsBefore } from '../src/analytics/store.ts'
 import { app } from '../src/app.ts'
 import { db } from '../src/db/index.ts'
 import { sessionCookie } from './auth-helpers.ts'
@@ -81,6 +82,27 @@ describe('event ingest', () => {
     expect(rows).toHaveLength(2)
     expect(rows[1]).toMatchObject({ device: 'mobile', country: null })
     expect(rows[0].visitor_id).not.toBe(rows[1].visitor_id)
+  })
+
+  it('counts native apps that name themselves, not scripts', async () => {
+    expect((await track({ name: 'app_started' }, { 'user-agent': 'Reviu/1.4.0 (macos)' })).status).toBe(200)
+    await track({}, { 'user-agent': 'curl/8.7.1' })
+    await track({}, { 'user-agent': 'python-requests/2.32.3' })
+
+    const rows = (await db.execute<any>(sql`SELECT browser, os, device, name FROM web_event`)).rows
+    expect(rows).toEqual([{ browser: 'reviu', os: 'Mac OS', device: 'desktop', name: 'app_started' }])
+  })
+})
+
+describe('retention', () => {
+  it('deletes events older than the cutoff', async () => {
+    await track({})
+    await track({ url: 'https://reviu.dev/download' })
+    await db.execute(sql`UPDATE web_event SET ts = now() - interval '200 days' WHERE path = '/pricing'`)
+
+    expect(await deleteWebEventsBefore(new Date(Date.now() - 180 * 86_400_000))).toBe(1)
+    const rows = (await db.execute<any>(sql`SELECT path FROM web_event`)).rows
+    expect(rows).toEqual([{ path: '/download' }])
   })
 })
 
