@@ -9,3 +9,11 @@ export function validQuery<T extends ZodType>(schema: T) {
       return c.json({ error: z.prettifyError(result.error) }, 400)
   })
 }
+
+/** JSON body validator answering 400 with a readable message. */
+export function validJson<T extends ZodType>(schema: T) {
+  return zValidator('json', schema, (result, c) => {
+    if (!result.success)
+      return c.json({ error: z.prettifyError(result.error) }, 400)
+  })
+}

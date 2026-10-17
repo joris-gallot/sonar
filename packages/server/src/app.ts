@@ -1,6 +1,8 @@
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
+import { alertsApi } from './api/alerts.ts'
 import { logsApi } from './api/logs.ts'
+import { settingsApi } from './api/settings.ts'
 import { auth } from './auth/index.ts'
 import { requireSession } from './auth/middleware.ts'
 import { hasAccount } from './auth/setup.ts'
@@ -15,7 +17,11 @@ export const app = new Hono()
   // Public: tells the UI whether to show sign-up (first visit) or sign-in.
   .get('/api/setup', async c => c.json({ needsSetup: !(await hasAccount()) }, 200))
   .use('/api/logs/*', requireSession)
+  .use('/api/alerts/*', requireSession)
+  .use('/api/settings/*', requireSession)
   .route('/api/logs', logsApi)
+  .route('/api/alerts', alertsApi)
+  .route('/api/settings', settingsApi)
 
 export type AppType = typeof app
 

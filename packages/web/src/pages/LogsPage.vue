@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { ArrowUp, LogOut, Moon, RefreshCw, Search, Sun, X } from '@lucide/vue'
-import { onKeyStroke, useDark, useDebounceFn, useIntersectionObserver, usePreferredReducedMotion, useToggle, useWindowScroll } from '@vueuse/core'
+import { ArrowUp, BellPlus, RefreshCw, Search, X } from '@lucide/vue'
+import { onKeyStroke, useDebounceFn, useIntersectionObserver, usePreferredReducedMotion, useWindowScroll } from '@vueuse/core'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import RuleDialog from '@/components/alerts/RuleDialog.vue'
+import AppHeader from '@/components/AppHeader.vue'
 import EchoStrip from '@/components/logs/EchoStrip.vue'
 import FacetSelect from '@/components/logs/FacetSelect.vue'
 import LogRow from '@/components/logs/LogRow.vue'
 import TimeRangePicker from '@/components/logs/TimeRangePicker.vue'
-import SonarMark from '@/components/SonarMark.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useLogData } from '@/composables/useLogData'
 import { useLogFilters } from '@/composables/useLogFilters'
 import { useLogTail } from '@/composables/useLogTail'
-import { signOut } from '@/lib/auth'
 import { plural } from '@/lib/format'
 import { LEVEL_BG, LEVELS } from '@/lib/levels'
 
@@ -69,14 +69,6 @@ function backToTop(): void {
   window.scrollTo({ top: 0, behavior: reducedMotion.value === 'reduce' ? 'auto' : 'smooth' })
 }
 
-async function leave(): Promise<void> {
-  await signOut()
-  window.location.assign('/sign-in')
-}
-
-const isDark = useDark()
-const toggleDark = useToggle(isDark)
-
 const search = ref(filters.value.search)
 const commitSearch = useDebounceFn((value: string) => update({ search: value.trim() }), 300)
 watch(search, value => commitSearch(value))
@@ -117,6 +109,17 @@ useIntersectionObserver(sentinel, ([entry]) => {
     void logs.fetchNextPage()
 }, { rootMargin: '600px' })
 
+// The rule starts from the filters on screen; a single request isn't something to alert on.
+const alertOpen = ref(false)
+const alertFromView = computed(() => ({
+  filters: {
+    services: filters.value.services.length ? filters.value.services : undefined,
+    hosts: filters.value.hosts.length ? filters.value.hosts : undefined,
+    minLevel: filters.value.minLevel,
+    search: filters.value.search || undefined,
+  },
+}))
+
 const loading = computed(() => logs.isPending.value)
 const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextPage.value && !loading.value)
 </script>
@@ -124,24 +127,7 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
 <template>
   <div class="flex min-h-svh flex-col">
     <header class="z-10 sm:sticky sm:top-0 border-b bg-background">
-      <div class="flex items-center gap-3 px-4 pt-3 sm:px-6">
-        <div class="flex items-center gap-2 text-sonar">
-          <SonarMark class="size-5" />
-          <span class="text-[15px] font-semibold tracking-tight text-foreground">sonar</span>
-        </div>
-        <nav class="ml-4 text-sm font-medium">
-          Logs
-        </nav>
-        <div class="ml-auto flex items-center gap-1">
-          <Button variant="ghost" size="icon" class="size-8" :aria-label="isDark ? 'Use light theme' : 'Use dark theme'" @click="toggleDark()">
-            <Sun v-if="isDark" class="size-4" />
-            <Moon v-else class="size-4" />
-          </Button>
-          <Button variant="ghost" size="icon" class="size-8" aria-label="Sign out" title="Sign out" @click="leave">
-            <LogOut class="size-4" />
-          </Button>
-        </div>
-      </div>
+      <AppHeader />
 
       <div class="flex flex-wrap items-center gap-2 px-4 pt-3 sm:px-6">
         <div class="relative min-w-60 flex-1">
@@ -175,6 +161,9 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
             <span class="relative inline-flex size-2 rounded-full" :class="live ? 'bg-sonar' : 'bg-muted-foreground/50'" />
           </span>
           Live
+        </Button>
+        <Button variant="outline" size="icon" class="size-8" aria-label="Alert on this view" title="Alert on this view" :disabled="!!filters.requestId" @click="alertOpen = true">
+          <BellPlus class="size-3.5" />
         </Button>
         <Button variant="outline" size="icon" class="size-8" aria-label="Refresh" @click="refresh">
           <RefreshCw class="size-3.5" :class="refreshing && 'animate-spin'" />
@@ -259,6 +248,8 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
         </div>
       </template>
     </main>
+
+    <RuleDialog v-model:open="alertOpen" :initial="alertFromView" />
 
     <button
       v-if="unseen > 0"

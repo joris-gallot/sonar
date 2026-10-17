@@ -66,6 +66,7 @@ export interface LogFacets {
 export interface LogStore {
   insert: (entries: LogInput[]) => Promise<LogEntry[]>
   query: (query: LogQuery) => Promise<LogPage>
+  count: (filters: LogFilters) => Promise<number>
   // Buckets with no logs are omitted.
   histogram: (filters: LogFilters, bucketMs: number) => Promise<HistogramBucket[]>
   facets: (from: Date, to: Date) => Promise<LogFacets>
@@ -135,6 +136,11 @@ export function createPostgresLogStore(db: Db): LogStore {
         entries,
         nextCursor: rows.length > query.limit && last ? { ts: last.ts, id: last.id } : null,
       }
+    },
+
+    async count(filters) {
+      const [row] = await db.select({ value: sql<number>`count(*)::int` }).from(logs).where(and(...filterConditions(filters)))
+      return row?.value ?? 0
     },
 
     async histogram(filters, bucketMs) {

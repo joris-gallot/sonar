@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { serve } from '@hono/node-server'
+import { startAlerts } from './alerts/index.ts'
 import { app } from './app.ts'
 import { prepareSetup } from './auth/setup.ts'
 import { env } from './lib/env.ts'
@@ -30,9 +31,12 @@ runLogMaintenance(logStore, new Date(), env.LOG_RETENTION_DAYS)
     if (dropped.length > 0)
       logger.info({ dropped }, 'dropped expired log partitions')
     scheduleLogMaintenance(logStore, env.LOG_RETENTION_DAYS)
+    return startAlerts()
+  })
+  .then(() => {
     start()
   })
   .catch((err) => {
-    logger.fatal({ err }, 'log maintenance failed at startup')
+    logger.fatal({ err }, 'startup failed')
     process.exit(1)
   })

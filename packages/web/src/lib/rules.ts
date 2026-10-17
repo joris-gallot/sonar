@@ -1,0 +1,32 @@
+import type { AlertRule, AlertRuleInput } from '@/composables/useAlerts'
+import { LEVELS } from '@/lib/levels'
+
+/** One-sentence description of what a rule watches, as shown in the rules list. */
+export function describeRule(rule: AlertRule | AlertRuleInput): string {
+  const { filters } = rule
+  if (rule.kind === 'silence')
+    return `No logs from ${filters.services?.[0] ?? '?'} for ${rule.windowMinutes} min`
+
+  const parts = [`${rule.threshold}+ logs in ${rule.windowMinutes} min`]
+  const level = LEVELS.find(l => l.value === filters.minLevel)
+  if (level)
+    parts.push(`${level.name} and above`)
+  parts.push(filters.services?.length ? `from ${filters.services.join(', ')}` : 'from any service')
+  if (filters.hosts?.length)
+    parts.push(`on ${filters.hosts.join(', ')}`)
+  if (filters.search)
+    parts.push(`matching “${filters.search}”`)
+  return parts.join(', ')
+}
+
+export function emptyRule(): AlertRuleInput {
+  return {
+    name: '',
+    enabled: true,
+    kind: 'threshold',
+    filters: { minLevel: 50 },
+    threshold: 1,
+    windowMinutes: 5,
+    cooldownMinutes: 30,
+  }
+}
