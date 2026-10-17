@@ -34,6 +34,16 @@ export function useIssues(filters: MaybeRefOrGetter<IssueFilters>, projectIds: M
   })
 }
 
+/** Unresolved issues, for the header badge. */
+export function useUnresolvedErrorCount() {
+  const list = useQuery({
+    queryKey: [...ERRORS_KEY, 'summary'],
+    queryFn: () => unwrap(api.errors.issues.$get({ query: { status: 'unresolved', project: [], limit: '1' } })),
+    refetchInterval: 60_000,
+  })
+  return computed(() => list.data.value?.counts.unresolved ?? 0)
+}
+
 export function useIssue(id: MaybeRefOrGetter<number | undefined>) {
   return useQuery({
     queryKey: [...ERRORS_KEY, 'issue', computed(() => toValue(id))],

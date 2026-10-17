@@ -7,4 +7,6 @@ useDark()
 
 <template>
   <RouterView />
+  <!-- Room for the mobile tab bar, so the end of a page isn't hidden under it. -->
+  <div v-if="!$route.meta.public" class="h-16 sm:hidden" aria-hidden="true" />
 </template>

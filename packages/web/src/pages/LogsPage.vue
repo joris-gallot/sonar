@@ -254,7 +254,7 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
     <button
       v-if="unseen > 0"
       type="button"
-      class="fixed bottom-6 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-3.5 py-1.5 text-xs font-medium text-background shadow-lg"
+      class="fixed bottom-20 left-1/2 z-20 sm:bottom-6 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-3.5 py-1.5 text-xs font-medium text-background shadow-lg"
       @click="backToTop"
     >
       <ArrowUp class="size-3.5" />

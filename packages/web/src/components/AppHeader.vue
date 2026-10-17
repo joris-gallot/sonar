@@ -2,23 +2,16 @@
 import { LogOut, Moon, Sun } from '@lucide/vue'
 import { useDark, useToggle } from '@vueuse/core'
 import { RouterLink } from 'vue-router'
+import MobileTabBar from '@/components/MobileTabBar.vue'
 import SonarMark from '@/components/SonarMark.vue'
 import { Button } from '@/components/ui/button'
-import { useNewInboxCount } from '@/composables/useInbox'
+import { useNavLinks } from '@/composables/useNav'
 import { signOut } from '@/lib/auth'
 
 const isDark = useDark()
 const toggleDark = useToggle(isDark)
 
-const newInbox = useNewInboxCount()
-
-const LINKS = [
-  { to: '/', label: 'Logs' },
-  { to: '/inbox', label: 'Inbox' },
-  { to: '/errors', label: 'Errors' },
-  { to: '/alerts', label: 'Alerts' },
-  { to: '/settings', label: 'Settings' },
-]
+const links = useNavLinks()
 
 async function leave(): Promise<void> {
   await signOut()
@@ -27,14 +20,14 @@ async function leave(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex items-center gap-2 px-4 pt-3 sm:gap-3 sm:px-6">
+  <div class="flex items-center gap-3 px-4 pt-3 sm:px-6">
     <RouterLink to="/" class="flex items-center gap-2 text-sonar" aria-label="sonar">
       <SonarMark class="size-5" />
-      <span class="hidden text-[15px] font-semibold tracking-tight text-foreground sm:inline">sonar</span>
+      <span class="text-[15px] font-semibold tracking-tight text-foreground">sonar</span>
     </RouterLink>
-    <nav class="ml-2 flex items-center gap-3 text-sm sm:ml-4 sm:gap-4">
+    <nav class="ml-4 hidden items-center gap-4 text-sm sm:flex">
       <RouterLink
-        v-for="link in LINKS"
+        v-for="link in links"
         :key="link.to"
         :to="link.to"
         class="flex items-center gap-1.5 text-muted-foreground hover:text-foreground"
@@ -42,7 +35,7 @@ async function leave(): Promise<void> {
         :active-class="link.to === '/' ? undefined : 'font-medium !text-foreground'"
       >
         {{ link.label }}
-        <span v-if="link.to === '/inbox' && newInbox > 0" class="rounded-full bg-sonar px-1.5 text-[11px] leading-4 font-medium text-white tabular-nums" :aria-label="`${newInbox} new`">{{ newInbox }}</span>
+        <span v-if="link.badge?.count" class="rounded-full bg-sonar px-1.5 text-[11px] leading-4 font-medium text-white tabular-nums" :aria-label="`${link.badge.count} ${link.badge.label}`">{{ link.badge.count }}</span>
       </RouterLink>
     </nav>
     <div class="ml-auto flex shrink-0 items-center">
@@ -54,5 +47,6 @@ async function leave(): Promise<void> {
         <LogOut class="size-4" />
       </Button>
     </div>
+    <MobileTabBar />
   </div>
 </template>
