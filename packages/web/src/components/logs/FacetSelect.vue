@@ -8,6 +8,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 const props = defineProps<{
   label: string
   options: string[]
+  loading?: boolean
+  // Shown when there is nothing to pick; describes the period the options come from.
+  emptyText?: string
 }>()
 
 const selected = defineModel<string[]>({ required: true })
@@ -33,10 +36,13 @@ const summary = computed(() => {
       </Button>
     </PopoverTrigger>
     <PopoverContent class="w-64 p-0" align="start">
-      <Command v-model="selected" multiple>
+      <p v-if="items.length === 0" class="px-3 py-6 text-center text-sm text-muted-foreground">
+        {{ loading ? `Loading ${label}…` : emptyText ?? `No ${label} have sent logs in this time range.` }}
+      </p>
+      <Command v-else v-model="selected" multiple>
         <CommandInput :placeholder="`Filter ${label}`" />
         <CommandList>
-          <CommandEmpty>No {{ label }} in this time range.</CommandEmpty>
+          <CommandEmpty>No {{ label }} match.</CommandEmpty>
           <!-- CommandItem requires a CommandGroup ancestor. -->
           <CommandGroup>
             <CommandItem v-for="item in items" :key="item" :value="item" class="font-mono text-xs">

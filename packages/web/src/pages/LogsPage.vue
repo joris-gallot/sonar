@@ -134,8 +134,8 @@ const refreshing = computed(() => logs.isFetching.value && !logs.isFetchingNextP
           <Search class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input ref="searchInput" v-model="search" type="search" placeholder="Search messages (press / to focus)" class="h-8 pl-8 font-mono text-[13px]" aria-label="Search messages" />
         </div>
-        <FacetSelect v-model="services" label="services" :options="facets.data.value?.services ?? []" />
-        <FacetSelect v-model="hosts" label="hosts" :options="facets.data.value?.hosts ?? []" />
+        <FacetSelect v-model="services" label="services" :options="facets.data.value?.services ?? []" :loading="facets.isPending.value" />
+        <FacetSelect v-model="hosts" label="hosts" :options="facets.data.value?.hosts ?? []" :loading="facets.isPending.value" />
         <ToggleGroup v-model="minLevel" type="single" variant="outline" size="sm" aria-label="Minimum level">
           <ToggleGroupItem value="all" class="px-2.5 text-xs">
             All

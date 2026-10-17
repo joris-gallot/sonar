@@ -131,8 +131,8 @@ async function submit(): Promise<void> {
           <div class="grid gap-2">
             <Label>Logs to count</Label>
             <div class="flex flex-wrap gap-2">
-              <FacetSelect v-model="services" label="services" :options="serviceOptions" />
-              <FacetSelect v-model="hosts" label="hosts" :options="facets.data.value?.hosts ?? []" />
+              <FacetSelect v-model="services" label="services" :options="serviceOptions" :loading="facets.isPending.value" empty-text="No services have sent logs in the last 7 days." />
+              <FacetSelect v-model="hosts" label="hosts" :options="facets.data.value?.hosts ?? []" :loading="facets.isPending.value" empty-text="No hosts have sent logs in the last 7 days." />
               <Select v-model="minLevel">
                 <SelectTrigger size="sm" class="w-44">
                   <SelectValue />
@@ -172,6 +172,9 @@ async function submit(): Promise<void> {
                 <SelectItem v-for="service in serviceOptions" :key="service" :value="service" class="font-mono text-xs">
                   {{ service }}
                 </SelectItem>
+                <p v-if="serviceOptions.length === 0" class="px-2 py-4 text-center text-sm text-muted-foreground">
+                  {{ facets.isPending.value ? 'Loading services…' : 'No services have sent logs in the last 7 days.' }}
+                </p>
               </SelectContent>
             </Select>
           </div>
