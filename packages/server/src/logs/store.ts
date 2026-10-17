@@ -69,7 +69,8 @@ export interface LogStore {
   count: (filters: LogFilters) => Promise<number>
   // Buckets with no logs are omitted.
   histogram: (filters: LogFilters, bucketMs: number) => Promise<HistogramBucket[]>
-  facets: (from: Date, to: Date) => Promise<LogFacets>
+  // Services seen on the given hosts, and hosts seen running the given services (all when unset).
+  facets: (from: Date, to: Date, selected?: { services?: string[], hosts?: string[] }) => Promise<LogFacets>
   // Creates the daily partitions covering [from, to]. Rows outside existing partitions are rejected.
   ensurePartitions: (from: Date, to: Date) => Promise<void>
   // Drops the daily partitions of days strictly before `day` (UTC) and returns their names.
@@ -164,11 +165,13 @@ export function createPostgresLogStore(db: Db): LogStore {
       return [...buckets.values()]
     },
 
-    async facets(from, to) {
+    async facets(from, to, selected = {}) {
       const range = and(gte(logs.ts, from), lte(logs.ts, to))
+      const onHosts = selected.hosts?.length ? inArray(logs.host, selected.hosts) : undefined
+      const ofServices = selected.services?.length ? inArray(logs.service, selected.services) : undefined
       const [services, hosts] = await Promise.all([
-        db.selectDistinct({ value: logs.service }).from(logs).where(range).orderBy(logs.service),
-        db.selectDistinct({ value: logs.host }).from(logs).where(range).orderBy(logs.host),
+        db.selectDistinct({ value: logs.service }).from(logs).where(and(range, onHosts)).orderBy(logs.service),
+        db.selectDistinct({ value: logs.host }).from(logs).where(and(range, ofServices)).orderBy(logs.host),
       ])
       return { services: services.map(r => r.value), hosts: hosts.map(r => r.value) }
     },

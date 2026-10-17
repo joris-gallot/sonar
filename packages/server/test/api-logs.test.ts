@@ -96,6 +96,14 @@ describe('logs API', () => {
 
     expect(await ok(api.facets.$get({ query: range }))).toEqual({ services: ['a', 'b'], hosts: ['apps', 'ops'] })
   })
+
+  it('narrows each facet by the other selection', async () => {
+    await logStore.insert([log({ service: 'b', host: 'ops' }), log({ service: 'a' }), log({ service: 'c', host: 'ops' })])
+
+    expect(await ok(api.facets.$get({ query: { ...range, host: 'ops' } }))).toEqual({ services: ['b', 'c'], hosts: ['apps', 'ops'] })
+    expect(await ok(api.facets.$get({ query: { ...range, service: ['a', 'b'] } }))).toEqual({ services: ['a', 'b', 'c'], hosts: ['apps', 'ops'] })
+    expect(await ok(api.facets.$get({ query: { ...range, service: 'a' } }))).toEqual({ services: ['a', 'b', 'c'], hosts: ['apps'] })
+  })
 })
 
 describe('bucketSize', () => {

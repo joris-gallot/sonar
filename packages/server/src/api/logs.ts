@@ -38,6 +38,8 @@ const listSchema = filtersSchema.and(z.object({
 }))
 
 const facetsSchema = z.object({
+  service: repeated,
+  host: repeated,
   from: z.iso.datetime({ offset: true }).transform(v => new Date(v)),
   to: z.iso.datetime({ offset: true }).transform(v => new Date(v)),
 })
@@ -113,6 +115,6 @@ export const logsApi = new Hono()
     })
   })
   .get('/facets', validQuery(facetsSchema), async (c) => {
-    const { from, to } = c.req.valid('query')
-    return c.json(await logStore.facets(from, to), 200)
+    const { from, to, service, host } = c.req.valid('query')
+    return c.json(await logStore.facets(from, to, { services: service, hosts: host }), 200)
   })

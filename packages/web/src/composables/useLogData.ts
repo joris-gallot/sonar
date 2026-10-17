@@ -47,9 +47,11 @@ export function useLogData(filters: Ref<LogFilters>) {
     placeholderData: keepPreviousData,
   })
 
+  // Each list is narrowed by the other selection: picking a host offers only its services.
+  const facetsQuery = computed(() => ({ from: query.value.from, to: query.value.to, service: query.value.service, host: query.value.host }))
   const facets = useQuery({
-    queryKey: ['facets', computed(() => [query.value.from, query.value.to])],
-    queryFn: () => unwrap(api.logs.facets.$get({ query: { from: query.value.from, to: query.value.to } })),
+    queryKey: ['facets', facetsQuery],
+    queryFn: () => unwrap(api.logs.facets.$get({ query: facetsQuery.value })),
     placeholderData: keepPreviousData,
   })
 
