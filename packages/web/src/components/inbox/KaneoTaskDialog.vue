@@ -19,10 +19,19 @@ const create = useCreateKaneoTask()
 const projectId = ref('')
 const error = ref('')
 
-// Preselect the project this app's items went to last time.
+// The dialog stays mounted while the reader moves between items, possibly of another app.
+watch(() => props.item.id, () => {
+  projectId.value = ''
+})
+
+// Preselect the project this app's items went to last time, else the one named after the app.
 watch([open, () => projects.data.value], ([isOpen, data]) => {
-  if (isOpen && data && !projectId.value)
-    projectId.value = data.defaults[props.item.app] ?? ''
+  if (isOpen && data && !projectId.value) {
+    const app = props.item.app.toLowerCase()
+    projectId.value = data.defaults[props.item.app]
+      ?? data.projects.find(p => p.slug.toLowerCase() === app || p.name.toLowerCase() === app)?.id
+      ?? ''
+  }
   if (isOpen)
     error.value = ''
 }, { immediate: true })
