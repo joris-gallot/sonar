@@ -96,11 +96,11 @@ function move(status: InboxStatus): void {
           Back to new
         </Button>
       </template>
-      <a v-if="item.kaneoTask" :href="item.kaneoTask.url" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-sm font-medium underline-offset-2 hover:underline sm:ml-auto">
+      <a v-if="item.kaneoTask" :href="item.kaneoTask.url" target="_blank" rel="noopener" class="ml-1 inline-flex items-center gap-1.5 text-sm font-medium underline-offset-2 hover:underline">
         Open the Kaneo task
         <SquareArrowOutUpRight class="size-3.5" />
       </a>
-      <Button v-else size="sm" variant="ghost" class="sm:ml-auto" @click="kaneoOpen = true">
+      <Button v-else size="sm" variant="outline" @click="kaneoOpen = true">
         Create Kaneo task
       </Button>
     </div>
