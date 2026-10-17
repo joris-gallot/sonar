@@ -8,14 +8,11 @@ import { createHash } from 'node:crypto'
 export function createRecentKeys(capacity: number) {
   const keys = new Set<string>()
   return {
-    /** True the first time a key is seen; false for a repeat still remembered. */
-    add(key: string): boolean {
-      if (keys.has(key))
-        return false
+    has: (key: string): boolean => keys.has(key),
+    add(key: string): void {
       keys.add(key)
       if (keys.size > capacity)
         keys.delete(keys.values().next().value!)
-      return true
     },
   }
 }

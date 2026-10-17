@@ -73,15 +73,21 @@ logIngest.post(
 
     const receivedAt = new Date()
     let duplicates = 0
+    const batchKeys = new Set<string>()
     const entries = events.flatMap((event) => {
       const key = vectorEventKey(event)
-      if (key && !recentEvents.add(key)) {
+      if (key && (recentEvents.has(key) || batchKeys.has(key))) {
         duplicates++
         return []
       }
+      if (key)
+        batchKeys.add(key)
       return normalizeVectorEvent(event, host, receivedAt) ?? []
     })
     logBus.publish(await logStore.insert(entries))
+    // Only once stored: a failed batch is retried by Vector and must not be taken for repeats.
+    for (const key of batchKeys)
+      recentEvents.add(key)
 
     const rejected = events.length - entries.length - duplicates
     if (rejected > 0)

@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { sql } from 'drizzle-orm'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { app } from '../src/app.ts'
 import { db } from '../src/db/index.ts'
 import { logStore } from '../src/logs/index.ts'
@@ -72,6 +72,23 @@ describe('log ingest endpoint', () => {
     const again = await post(JSON.stringify([line]))
     expect(await again.json()).toEqual({ accepted: 0, rejected: 0, duplicates: 1 })
     expect(await storedLogs()).toHaveLength(2)
+  })
+
+  it('accepts a batch retried after a failed insert', async () => {
+    const line = { ...vectorEvent('retried'), container_id: 'c2' }
+    vi.spyOn(logStore, 'insert').mockRejectedValueOnce(new Error('db down'))
+    expect((await post(JSON.stringify([line]))).status).toBe(500)
+
+    expect(await (await post(JSON.stringify([line]))).json()).toEqual({ accepted: 1, rejected: 0, duplicates: 0 })
+  })
+
+  it('strips NUL bytes, which Postgres refuses, from lines and attrs', async () => {
+    const res = await post(JSON.stringify([vectorEvent('bin\u0000ary'), vectorEvent(String.raw`{"msg":"json","bad\u0000key":"x\u0000y"}`)]))
+
+    expect(await res.json()).toEqual({ accepted: 2, rejected: 0, duplicates: 0 })
+    const logs = await storedLogs()
+    expect(logs.map(l => l.msg).sort()).toEqual(['binary', 'json'])
+    expect(logs.find(l => l.msg === 'json')?.attrs).toMatchObject({ badkey: 'xy' })
   })
 
   it('rejects missing or unknown tokens', async () => {

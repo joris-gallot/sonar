@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { createRecentKeys, vectorEventKey } from '../src/logs/dedupe.ts'
 
 describe('createRecentKeys', () => {
-  it('reports repeats and forgets the oldest keys beyond capacity', () => {
+  it('remembers keys and forgets the oldest beyond capacity', () => {
     const keys = createRecentKeys(2)
-    expect(keys.add('a')).toBe(true)
-    expect(keys.add('a')).toBe(false)
-    expect(keys.add('b')).toBe(true)
-    expect(keys.add('c')).toBe(true)
-    expect(keys.add('a')).toBe(true)
-    expect(keys.add('c')).toBe(false)
+    keys.add('a')
+    expect(keys.has('a')).toBe(true)
+    keys.add('b')
+    keys.add('c')
+    expect(keys.has('a')).toBe(false)
+    expect(keys.has('b')).toBe(true)
+    expect(keys.has('c')).toBe(true)
   })
 })
 
