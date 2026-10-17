@@ -3,11 +3,15 @@ import type { SonarClient } from './client.ts'
 import type { LevelName } from './format.ts'
 import { z } from 'zod'
 import { unwrap } from './client.ts'
-import { explorerUrl, formatLog, LOG_LEVELS, resolveRange } from './format.ts'
+import { explorerUrl, formatErrorEvent, formatLog, LOG_LEVELS, resolveRange } from './format.ts'
 
 const MAX_SEARCH_RESULTS = 200
 const MAX_REQUEST_LOGS = 500
 const MAX_INBOX_ITEMS = 100
+const MAX_ISSUES = 100
+const MAX_REQUEST_LOGS_IN_ISSUE = 100
+// Logs of the failing request: it ran shortly before the error was received.
+const REQUEST_WINDOW_MS = 15 * 60_000
 // A crash report can carry 40 KB of backtrace and 70 KB of logs.
 const MAX_REPORT_FIELD_CHARS = 8000
 
@@ -204,5 +208,94 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
   }, input => guard(async () => {
     const item = await unwrap(api.inbox[':id'].$patch({ param: { id: String(input.id) }, json: { status: input.status } }))
     return ok({ id: item.id, status: item.status, title: item.title })
+  }))
+
+  server.registerTool('list_issues', {
+    title: 'List error issues',
+    description: 'Errors the apps sent through their Sentry SDKs, grouped into issues (same exception at the same place in the code), most recently seen first, with how many events each had. Defaults to unresolved issues.',
+    inputSchema: {
+      status: z.enum(['unresolved', 'resolved', 'ignored', 'all']).optional().describe('Default unresolved.'),
+      projects: z.array(z.string()).optional().describe('Only these projects (e.g. reviu-backend).'),
+      query: z.string().optional().describe('Case-insensitive substring of the error title.'),
+    },
+  }, input => guard(async () => {
+    const status = input.status ?? 'unresolved'
+    const baseQuery = { ...(status !== 'all' && { status }), ...(input.query && { q: input.query }), limit: String(MAX_ISSUES) }
+    let result = await unwrap(api.errors.issues.$get({ query: { ...baseQuery, project: [] } }))
+    if (input.projects?.length) {
+      const ids = result.projects.filter(p => input.projects!.includes(p.name)).map(p => String(p.id))
+      if (!ids.length)
+        return fail(`no project named ${input.projects.join(', ')}. Projects: ${result.projects.map(p => p.name).join(', ') || 'none'}.`)
+      result = await unwrap(api.errors.issues.$get({ query: { ...baseQuery, project: ids } }))
+    }
+    return ok({
+      counts: result.counts,
+      issues: result.issues.map(issue => ({
+        id: issue.id,
+        project: issue.projectName,
+        status: issue.status,
+        level: issue.level,
+        title: issue.title,
+        ...(issue.culprit && { culprit: issue.culprit }),
+        events: issue.count,
+        firstSeen: issue.firstSeenAt,
+        lastSeen: issue.lastSeenAt,
+        ...(issue.releases.length && { releases: issue.releases }),
+        url: `${baseUrl.replace(/\/$/, '')}/errors/${issue.id}`,
+      })),
+    })
+  }))
+
+  server.registerTool('get_issue', {
+    title: 'Get an error issue',
+    description: 'One error issue with its latest event: the exception chain and its stack trace (app frames with their code line), tags, release, request and user, the last breadcrumbs, and the logs of the same request when the app tags errors with their request id.',
+    inputSchema: {
+      id: z.number().int().positive().describe('Issue id, from list_issues.'),
+    },
+  }, input => guard(async () => {
+    const { issue, events, daily, latest } = await unwrap(api.errors.issues[':id'].$get({ param: { id: String(input.id) } }))
+    const payload = (latest?.payload ?? {}) as Record<string, unknown>
+    let requestLogs: ReturnType<typeof formatLog>[] | undefined
+    if (latest?.requestId) {
+      const at = new Date(latest.receivedAt).getTime()
+      const page = await unwrap(client.$get({
+        query: { from: new Date(at - REQUEST_WINDOW_MS).toISOString(), to: new Date(at + REQUEST_WINDOW_MS).toISOString(), service: [], host: [], requestId: latest.requestId, order: 'asc', limit: String(MAX_REQUEST_LOGS_IN_ISSUE) },
+      }))
+      requestLogs = page.entries.map(({ requestId: _requestId, ...entry }) => formatLog({ ...entry, requestId: null }))
+    }
+    return ok({
+      id: issue.id,
+      project: issue.projectName,
+      status: issue.status,
+      title: issue.title,
+      ...(issue.culprit && { culprit: issue.culprit }),
+      events: issue.count,
+      firstSeen: issue.firstSeenAt,
+      lastSeen: issue.lastSeenAt,
+      releases: issue.releases,
+      eventsPerDay: daily,
+      url: `${baseUrl.replace(/\/$/, '')}/errors/${issue.id}`,
+      ...(latest && {
+        latestEvent: {
+          receivedAt: latest.receivedAt,
+          ...formatErrorEvent(payload),
+          ...(latest.requestId && { requestId: latest.requestId }),
+        },
+      }),
+      ...(requestLogs && { requestLogs }),
+      otherEvents: events.slice(1).map(e => ({ receivedAt: e.receivedAt, ...(e.release && { release: e.release }), ...(e.requestId && { requestId: e.requestId }) })),
+    })
+  }))
+
+  server.registerTool('update_issue_status', {
+    title: 'Triage an error issue',
+    description: 'Mark an issue resolved (fixed: it reopens by itself if it happens again), ignored (new events stay quiet), or unresolved.',
+    inputSchema: {
+      id: z.number().int().positive().describe('Issue id, from list_issues.'),
+      status: z.enum(['unresolved', 'resolved', 'ignored']),
+    },
+  }, input => guard(async () => {
+    const issue = await unwrap(api.errors.issues[':id'].$patch({ param: { id: String(input.id) }, json: { status: input.status } }))
+    return ok({ id: issue.id, status: issue.status, title: issue.title })
   }))
 }

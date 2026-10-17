@@ -1,6 +1,6 @@
 import type { errorEvent } from '../db/schemas/index.ts'
 
-export type NewErrorEvent = Omit<typeof errorEvent.$inferInsert, 'id' | 'receivedAt'>
+export type NewErrorEvent = Omit<typeof errorEvent.$inferInsert, 'id' | 'receivedAt' | 'issueId'>
 
 const LEVELS = new Set(['fatal', 'error', 'warning', 'info', 'debug'])
 const TITLE_MAX_CHARS = 300
@@ -63,7 +63,10 @@ function culpritOf(event: Json, main: Json | undefined): string | undefined {
   const where = text(frame.module) ?? text(frame.filename) ?? text(frame.abs_path)
   const line = typeof frame.lineno === 'number' ? `:${frame.lineno}` : ''
   const fn = text(frame.function)
-  return [fn, where && `(${where}${line})`].filter(Boolean).join(' ') || undefined
+  const place = where && `${where}${line}`
+  if (fn && place)
+    return `${fn} (${place})`
+  return fn ?? place
 }
 
 function timestampOf(value: unknown, receivedAt: Date): Date {

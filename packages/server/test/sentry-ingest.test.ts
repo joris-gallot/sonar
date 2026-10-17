@@ -118,4 +118,39 @@ describe('sentry ingest', () => {
   it('keeps the projects API behind a session', async () => {
     expect((await app.request('/api/errors/projects')).status).toBe(401)
   })
+
+  it('groups events into issues, counting each event once', async () => {
+    const frames = [{ function: 'getPull', filename: 'src/routes/pulls.ts', lineno: 42, in_app: true }]
+    const a = event({ exception: { values: [{ type: 'TypeError', value: 'reading \'sha\'', stacktrace: { frames } }] } })
+    const b = event({ exception: { values: [{ type: 'TypeError', value: 'reading \'head\'', stacktrace: { frames } }] }, release: 'app@2' })
+    const other = event({ exception: { values: [{ type: 'RangeError', value: 'too big' }] } })
+    for (const e of [a, b, a, other])
+      await post(`/api/${project.id}/envelope/?sentry_key=${key}`, envelope([e]))
+
+    const { issues, counts } = await (await app.request('/api/errors/issues', { headers: { cookie } })).json() as { issues: { id: number, title: string, count: number, releases: string[], projectName: string }[], counts: object }
+    expect(issues.map(i => [i.title, i.count])).toEqual([['RangeError: too big', 1], ['TypeError: reading \'sha\'', 2]])
+    expect(issues[1]).toMatchObject({ releases: ['app@2'], projectName: 'reviu-backend' })
+    expect(counts).toEqual({ unresolved: 2, resolved: 0, ignored: 0 })
+
+    const detail = await (await app.request(`/api/errors/issues/${issues[1]!.id}`, { headers: { cookie } })).json() as { events: unknown[], latest: { payload: { release: string } }, daily: { count: number }[] }
+    expect(detail.events).toHaveLength(2)
+    expect(detail.latest.payload.release).toBe('app@2')
+    expect(detail.daily.reduce((sum, d) => sum + d.count, 0)).toBe(2)
+  })
+
+  it('reopens a resolved issue on a new event and keeps ignored ones ignored', async () => {
+    const e = () => event({ exception: { values: [{ type: 'Error', value: 'flaky' }] } })
+    await post(`/api/${project.id}/envelope/?sentry_key=${key}`, envelope([e()]))
+    const list = async () => (await (await app.request('/api/errors/issues', { headers: { cookie } })).json() as { issues: { id: number, status: string, resolvedAt: string | null }[] }).issues
+    const [issue] = await list()
+    const patch = (status: string) => app.request(`/api/errors/issues/${issue!.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ status }) })
+
+    expect((await (await patch('resolved')).json() as { resolvedAt: string | null }).resolvedAt).not.toBeNull()
+    await post(`/api/${project.id}/envelope/?sentry_key=${key}`, envelope([e()]))
+    expect((await list())[0]).toMatchObject({ status: 'unresolved', resolvedAt: null })
+
+    await patch('ignored')
+    await post(`/api/${project.id}/envelope/?sentry_key=${key}`, envelope([e()]))
+    expect((await list())[0]).toMatchObject({ status: 'ignored' })
+  })
 })

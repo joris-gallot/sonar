@@ -1,6 +1,6 @@
 # @sonar/mcp
 
-MCP server giving coding agents access to sonar's logs and inbox, to debug production from the editor.
+MCP server giving coding agents access to sonar's logs, inbox and errors, to debug production from the editor.
 
 ## Tools
 
@@ -11,12 +11,15 @@ MCP server giving coding agents access to sonar's logs and inbox, to debug produ
 - `list_inbox`: feedback and crash groups sent by the apps, new ones by default.
 - `get_inbox_item`: one item with its latest reports (backtrace, context, recent logs).
 - `update_inbox_status`: mark an item handled, ignored or new.
+- `list_issues`: error issues from the apps' Sentry SDKs, unresolved by default.
+- `get_issue`: one issue with its latest event (stack trace, tags, breadcrumbs) and the logs of its request.
+- `update_issue_status`: mark an issue resolved, ignored or unresolved.
 
 Ranges take `since` (`30m`, `6h`, `7d`) or explicit `from` / `to`.
 
 ## Setup
 
-1. In sonar, Settings → API keys, create a key. Keys can read logs and the inbox, and change an inbox item's status; nothing else.
+1. In sonar, Settings → API keys, create a key. Keys can read logs, the inbox and errors, and change the status of inbox items and issues; nothing else.
 2. Run `pnpm install` in this repo (Node 26 runs the TypeScript sources directly, no build).
 3. Add the server to Claude Code, for every project:
 

@@ -133,6 +133,47 @@ describe('inbox tools', () => {
   })
 })
 
+describe('error tools', () => {
+  it('gives the issue with app frames first and the logs of its request', async () => {
+    const issueResponse = {
+      issue: { id: 3, projectName: 'reviu-backend', status: 'unresolved', title: 'TypeError: boom', culprit: 'getPull (src/pulls.ts:42)', count: 2, firstSeenAt: 'a', lastSeenAt: 'b', releases: ['1.3.0'] },
+      daily: [{ day: '2026-10-17', count: 2 }],
+      events: [{ id: 9, receivedAt: '2026-10-17T10:00:00.000Z', release: '1.3.0', requestId: 'req-1' }, { id: 8, receivedAt: '2026-10-17T09:00:00.000Z', release: null, requestId: null }],
+      latest: {
+        receivedAt: '2026-10-17T10:00:00.000Z',
+        requestId: 'req-1',
+        payload: {
+          release: '1.3.0',
+          tags: { requestId: 'req-1' },
+          exception: { values: [{ type: 'TypeError', value: 'boom', stacktrace: { frames: [
+            { function: 'dispatch', filename: 'node_modules/hono/compose.js', lineno: 22, in_app: false },
+            { function: 'getPull', filename: 'src/pulls.ts', lineno: 42, colno: 7, in_app: true, context_line: '  return pull.head.sha' },
+          ] } }] },
+        },
+      },
+    }
+    const call = await (async () => {
+      const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : input)
+        requests.push({ url, headers: new Headers(init?.headers) })
+        return Response.json(url.pathname === '/api/logs' ? { entries: [log({ msg: 'GET /api/pulls/1 started' })], nextCursor: null } : issueResponse)
+      }
+      const server = new McpServer({ name: 'sonar', version: '0.0.0' })
+      registerTools(server, createClient(BASE_URL, 'sonar_key', fetch), BASE_URL)
+      const [a, b] = InMemoryTransport.createLinkedPair()
+      const client = new Client({ name: 'test', version: '0.0.0' })
+      await Promise.all([server.connect(b), client.connect(a)])
+      return (args: Record<string, unknown>) => client.callTool({ name: 'get_issue', arguments: args }) as Promise<{ content: { text: string }[] }>
+    })()
+
+    const body = JSON.parse((await call({ id: 3 })).content[0]!.text)
+    expect(body.latestEvent.exceptions).toEqual([{ exception: 'TypeError: boom', stack: ['getPull at src/pulls.ts:42:7\n    > return pull.head.sha'], omittedFrames: 1 }])
+    expect(requests[1]!.url.searchParams.get('requestId')).toBe('req-1')
+    expect(body.requestLogs.map((l: { msg: string }) => l.msg)).toEqual(['GET /api/pulls/1 started'])
+    expect(body.otherEvents).toEqual([{ receivedAt: '2026-10-17T09:00:00.000Z' }])
+  })
+})
+
 describe('resolveRange', () => {
   const now = Date.parse('2026-10-17T12:00:00Z')
 

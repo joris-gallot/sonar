@@ -80,3 +80,52 @@ export function formatLog(entry: LogEntry, baseUrl?: string) {
     ...(url && { url }),
   }
 }
+
+type Json = Record<string, unknown>
+const isObject = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value)
+const str = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined
+const MAX_FRAMES = 30
+const MAX_BREADCRUMBS = 10
+
+function frameLine(frame: Json): string {
+  const file = str(frame.filename) ?? str(frame.abs_path) ?? str(frame.module) ?? '?'
+  const where = [file, frame.lineno, frame.colno].filter(v => v !== undefined && v !== null).join(':')
+  const code = str(frame.context_line)?.trim()
+  return `${str(frame.function) ?? '<anonymous>'} at ${where}${frame.in_app === true ? '' : ' (library)'}${code ? `\n    > ${code}` : ''}`
+}
+
+/** A Sentry event for agents: the exception chain innermost frame first, and the context worth reading. */
+export function formatErrorEvent(payload: Json) {
+  const exception = payload.exception
+  const values = (isObject(exception) ? exception.values : exception)
+  const chain = (Array.isArray(values) ? values.filter(isObject) : []).reverse().map((e) => {
+    const stacktrace = isObject(e.stacktrace) ? e.stacktrace : {}
+    const frames = (Array.isArray(stacktrace.frames) ? stacktrace.frames.filter(isObject) : []).reverse()
+    const inApp = frames.filter(f => f.in_app === true)
+    // App frames tell the story; library frames only when there is nothing else.
+    const shown = (inApp.length ? inApp : frames).slice(0, MAX_FRAMES)
+    return {
+      exception: [str(e.type), str(e.value)].filter(Boolean).join(': '),
+      stack: shown.map(frameLine),
+      ...(frames.length > shown.length && { omittedFrames: frames.length - shown.length }),
+    }
+  })
+  const message = isObject(payload.message) ? str(payload.message.formatted) : str(payload.message)
+  const tags = payload.tags
+  const tagEntries = Array.isArray(tags) ? tags.filter(Array.isArray) : isObject(tags) ? Object.entries(tags) : []
+  const request = isObject(payload.request) ? payload.request : undefined
+  const user = isObject(payload.user) ? payload.user : undefined
+  const crumbs = isObject(payload.breadcrumbs) ? payload.breadcrumbs.values : payload.breadcrumbs
+  return {
+    ...(chain.length ? { exceptions: chain } : { message }),
+    ...(str(payload.release) && { release: payload.release }),
+    ...(str(payload.environment) && { environment: payload.environment }),
+    ...(str(payload.transaction) && { transaction: payload.transaction }),
+    ...(request && str(request.url) && { request: [str(request.method), str(request.url)].filter(Boolean).join(' ') }),
+    ...(user && { user: str(user.email) ?? str(user.id) ?? str(user.username) }),
+    ...(tagEntries.length && { tags: Object.fromEntries(tagEntries.map(([k, v]) => [String(k), String(v)])) }),
+    ...(Array.isArray(crumbs) && crumbs.length && {
+      breadcrumbs: crumbs.filter(isObject).slice(-MAX_BREADCRUMBS).map(b => [str(b.category), str(b.message)].filter(Boolean).join(': ')),
+    }),
+  }
+}

@@ -8,7 +8,8 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { EnvelopeError, parseEnvelope } from '../errors/envelope.ts'
 import { normalizeEvent } from '../errors/normalize.ts'
-import { findProject, insertEvents } from '../errors/store.ts'
+import { issueMessage, notifyIssue } from '../errors/notify.ts'
+import { findProject, recordEvent } from '../errors/store.ts'
 import { logger } from '../lib/logger.ts'
 
 // Error events are capped at 1 MiB each by Sentry; attachments (which we drop) can be bigger.
@@ -103,7 +104,7 @@ function parseJson(payload: Buffer): Record<string, unknown> | undefined {
   }
 }
 
-async function store(c: Context, projectId: number, events: NewErrorEvent[], responseId: string | undefined) {
+async function store(c: Context, projectId: number, projectName: string, events: NewErrorEvent[], responseId: string | undefined) {
   if (events.length) {
     const retryAfter = overQuota(projectId, events.length, Date.now())
     if (retryAfter !== undefined) {
@@ -111,7 +112,12 @@ async function store(c: Context, projectId: number, events: NewErrorEvent[], res
       c.header('X-Sentry-Rate-Limits', `${retryAfter}:error;default:project`)
       return c.json({ detail: 'event rate limit exceeded' }, 429)
     }
-    await insertEvents(events)
+    for (const event of events) {
+      const recorded = await recordEvent(event)
+      // New issues and regressions notify; repeats and ignored issues stay quiet.
+      if (recorded && recorded.outcome !== 'repeat' && recorded.issue.status === 'unresolved')
+        notifyIssue(issueMessage(projectName, recorded.issue, recorded.outcome, event))
+    }
   }
   return c.json({ id: responseId ?? null }, 200)
 }
@@ -160,7 +166,7 @@ export const sentryIngest = new Hono()
           logger.warn({ projectId: project.id }, 'dropped an unreadable error event')
         return row ? [row] : []
       })
-      return await store(c, project.id, events, envelopeEventId ?? events[0]?.eventId)
+      return await store(c, project.id, project.name, events, envelopeEventId ?? events[0]?.eventId)
     }
     catch (err) {
       return fail(c, err)
@@ -176,7 +182,7 @@ export const sentryIngest = new Hono()
       const row = normalizeEvent(event, project.id, undefined, new Date())
       if (!row)
         throw new IngestError(400, 'event without an id')
-      return await store(c, project.id, [row], row.eventId)
+      return await store(c, project.id, project.name, [row], row.eventId)
     }
     catch (err) {
       return fail(c, err)

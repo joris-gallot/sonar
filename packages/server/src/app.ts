@@ -48,7 +48,8 @@ export const app = new Hono()
   // Agents may triage (change an item's status), not send items to Kaneo.
   .use('/api/inbox/*', requireSessionOrKey(c => c.req.method === 'PATCH'))
   .use('/api/alerts/*', requireSession)
-  .use('/api/errors/*', requireSessionOrKey())
+  // Agents may triage issues (change their status), not manage projects.
+  .use('/api/errors/*', requireSessionOrKey(c => c.req.method === 'PATCH' && c.req.path.startsWith('/api/errors/issues/')))
   .use('/api/settings/*', requireSession)
   .route('/api/logs', logsApi)
   .route('/api/alerts', alertsApi)
