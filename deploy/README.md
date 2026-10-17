@@ -24,9 +24,11 @@ The UI goes through Dokploy's Traefik (labels in the compose file, not the Domai
 
 1. In Dokploy, create a Compose service on that server from this repo, compose path `deploy/vector/docker-compose.yml`.
 2. Environment:
-   - `SONAR_URL`: `http://<ops TAILSCALE_IP>:3100` (an IP: containers don't resolve MagicDNS names).
+   - `SONAR_URL`: `http://<ops TAILSCALE_IP>:3100` (the IP, also on the ops VPS itself).
    - `SONAR_TOKEN`: this VPS's token from `LOG_INGEST_TOKENS`.
 3. Deploy. Logs from every container on the host show up in sonar within a few seconds.
+
+Vector uses the host network: from a Docker bridge network, the host's own Tailscale IP is unreachable, so Vector on the ops VPS couldn't reach sonar.
 
 Vector keeps undelivered batches in a disk buffer (512 MB), so logs written while sonar is down arrive once it is back.
 

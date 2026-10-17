@@ -5,12 +5,14 @@ services:
   vector:
     image: timberio/vector:0.59.0-alpine
     restart: unless-stopped
+    # Host networking: from a bridge network, the host's own Tailscale IP (where sonar listens on the ops VPS) is unreachable.
+    network_mode: host
     labels:
       sonar.ignore: 'true'
     environment:
       # vector.yaml reads SONAR_URL and SONAR_TOKEN from here; Vector 0.59+ needs this opt-in for ${VAR}.
       VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: 'true'
-      # sonar on the tailnet, by Tailscale IP: containers don't resolve MagicDNS names.
+      # sonar on the tailnet, by Tailscale IP.
       SONAR_URL: ${SONAR_URL:?}
       # This VPS's token from LOG_INGEST_TOKENS.
       SONAR_TOKEN: ${SONAR_TOKEN:?}
