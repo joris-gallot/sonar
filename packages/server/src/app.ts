@@ -55,10 +55,19 @@ export type AppType = typeof app
 // Registered after the API so its routes always win; any other GET falls back to the SPA shell.
 if (env.WEB_DIST_DIR) {
   const root = env.WEB_DIST_DIR
-  app.use('*', serveStatic({ root }))
+  app.use('*', serveStatic({
+    root,
+    // Built assets have content hashes in their names; everything else must be revalidated so a deploy shows up.
+    onFound: (path, c) => {
+      c.header('Cache-Control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache')
+    },
+  }))
+  // A missing chunk (an old build's) is a 404, never the SPA shell, and must not be cached by the CDN.
+  app.get('/assets/*', c => c.text('Not found', 404, { 'Cache-Control': 'no-store' }))
   app.get('*', async (c, next) => {
     if (c.req.path.startsWith('/api/') || c.req.path.startsWith('/ingest/'))
       return next()
+    c.header('Cache-Control', 'no-cache')
     return serveStatic({ root, path: 'index.html' })(c, next)
   })
 }
