@@ -18,10 +18,10 @@ Ranges take `since` (`30m`, `6h`, `7d`) or explicit `from` / `to`.
 3. Add the server to Claude Code, for every project:
 
    ```sh
-   claude mcp add --scope user --transport stdio \
-     --env SONAR_URL=https://sonar.example.com \
-     --env SONAR_TOKEN=sonar_… \
-     sonar -- node /absolute/path/to/sonar/packages/mcp/src/index.ts
+   claude mcp add sonar --scope user \
+     -e SONAR_URL=https://sonar.example.com \
+     -e SONAR_TOKEN=sonar_… \
+     -- node /absolute/path/to/sonar/packages/mcp/src/index.ts
    ```
 
-   Check it with `claude mcp list`. Revoking the key in sonar cuts access right away.
+   The name comes first: `-e` takes several values and would swallow it. Check it with `claude mcp list`. Revoking the key in sonar cuts access right away.
