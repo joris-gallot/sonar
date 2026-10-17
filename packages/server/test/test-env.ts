@@ -11,6 +11,7 @@ export const TEST_ENV: Record<keyof Env, string> = {
   POSTGRES_PORT: process.env.POSTGRES_PORT ?? '5437',
   POSTGRES_DB: 'sonar_test',
   BASE_URL: 'http://localhost:5175',
+  CLIENT_IP_HEADER: '',
   AUTH_SECRET: 'integration-tests-secret-not-used-for-anything-real',
   LOG_INGEST_TOKENS: 'apps:test-token-apps,ops:test-token-ops',
   INBOX_APP_KEYS: 'reviu:test-key-reviu,kinora:test-key-kinora',

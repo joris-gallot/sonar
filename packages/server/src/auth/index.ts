@@ -12,6 +12,7 @@ export const auth = betterAuth({
   secret: env.AUTH_SECRET,
   basePath: '/api/auth',
   emailAndPassword: { enabled: true },
+  ...(env.CLIENT_IP_HEADER && { advanced: { ipAddress: { ipAddressHeaders: [env.CLIENT_IP_HEADER] } } }),
   plugins: [
     // Agent tokens (MCP). The plugin's default limit of 10 requests a day would stop an agent mid-debug.
     apiKey({ defaultPrefix: 'sonar_', startingCharactersConfig: { charactersLength: 10 }, rateLimit: { enabled: false } }),

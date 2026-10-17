@@ -1,5 +1,6 @@
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
+import { secureHeaders } from 'hono/secure-headers'
 import { alertsApi } from './api/alerts.ts'
 import { inboxApi } from './api/inbox.ts'
 import { logsApi } from './api/logs.ts'
@@ -12,6 +13,25 @@ import { logIngest } from './ingest/logs.ts'
 import { env } from './lib/env.ts'
 
 export const app = new Hono()
+  // A private tool: robots.txt asks crawlers to stay out, this keeps out of indexes a page linked from elsewhere.
+  .use(async (c, next) => {
+    await next()
+    c.header('X-Robots-Tag', 'noindex, nofollow')
+  })
+  .use(secureHeaders({
+    // The SPA only talks to its own origin; inline styles come from Vue bindings and Reka UI positioning.
+    contentSecurityPolicy: {
+      defaultSrc: ['\'self\''],
+      scriptSrc: ['\'self\''],
+      styleSrc: ['\'self\'', '\'unsafe-inline\''],
+      imgSrc: ['\'self\'', 'data:'],
+      fontSrc: ['\'self\''],
+      connectSrc: ['\'self\''],
+      frameAncestors: ['\'none\''],
+      baseUri: ['\'self\''],
+      formAction: ['\'self\''],
+    },
+  }))
   .get('/health', c => c.json({ status: 'ok' }))
   // Bearer tokens, not sessions: Vector authenticates per host.
   .route('/ingest', logIngest)

@@ -16,6 +16,8 @@ services:
       LOG_LEVEL: info
       BASE_URL: https://${SONAR_DOMAIN:?}
       AUTH_SECRET: ${AUTH_SECRET:?}
+      # The domain is proxied by Cloudflare: X-Forwarded-For holds its edge, this header the real client.
+      CLIENT_IP_HEADER: cf-connecting-ip
       POSTGRES_HOST: sonar-postgres
       POSTGRES_PORT: 5432
       POSTGRES_USER: sonar

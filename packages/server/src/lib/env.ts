@@ -33,6 +33,9 @@ const envSchema = z.object({
   // URL the UI is reached at (dev: the Vite server), used by Better Auth for cookies and origin checks.
   BASE_URL: z.url(),
   AUTH_SECRET: z.string().min(32),
+  // Header holding the client's IP for the sign-in rate limit, e.g. `cf-connecting-ip` behind Cloudflare,
+  // whose edge IP would otherwise land in X-Forwarded-For. Unset: X-Forwarded-For.
+  CLIENT_IP_HEADER: z.string().trim().toLowerCase().optional(),
   // Built web app to serve (the Docker image sets it). Unset in dev, where Vite serves the UI.
   WEB_DIST_DIR: z.string().optional(),
   // Full days of logs kept besides today. At least 1: ingest accepts timestamps from yesterday.
