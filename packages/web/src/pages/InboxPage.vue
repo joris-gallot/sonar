@@ -70,7 +70,7 @@ const EMPTY = { new: 'Nothing to triage. New feedback and crashes from your apps
       <AppHeader />
     </header>
 
-    <main class="mx-auto grid w-full max-w-6xl flex-1 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+    <main class="grid w-full flex-1 lg:grid-cols-[24rem_minmax(0,1fr)]">
       <section aria-labelledby="inbox-title" class="border-r-0 px-4 py-6 sm:px-6 lg:border-r" :class="selectedId !== undefined && 'hidden lg:block'">
         <h1 id="inbox-title" class="text-lg font-semibold tracking-tight">
           Inbox
@@ -123,15 +123,17 @@ const EMPTY = { new: 'Nothing to triage. New feedback and crashes from your apps
         </ul>
       </section>
 
-      <section class="min-w-0 px-4 py-6 sm:px-6" :class="selectedId === undefined && 'hidden lg:block'">
-        <RouterLink :to="{ path: '/inbox', query: route.query }" class="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground lg:hidden">
-          <ArrowLeft class="size-3.5" />
-          Inbox
-        </RouterLink>
-        <InboxDetail v-if="selectedId !== undefined" :id="selectedId" />
-        <p v-else-if="items.length" class="pt-10 text-center text-sm text-muted-foreground">
-          Pick an item to see the full report.
-        </p>
+      <section class="min-w-0 px-4 py-6 sm:px-6 lg:px-10" :class="selectedId === undefined && 'hidden lg:block'">
+        <div class="max-w-4xl">
+          <RouterLink :to="{ path: '/inbox', query: route.query }" class="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground lg:hidden">
+            <ArrowLeft class="size-3.5" />
+            Inbox
+          </RouterLink>
+          <InboxDetail v-if="selectedId !== undefined" :id="selectedId" />
+          <p v-else-if="items.length" class="pt-10 text-sm text-muted-foreground">
+            Pick an item to see the full report.
+          </p>
+        </div>
       </section>
     </main>
   </div>
