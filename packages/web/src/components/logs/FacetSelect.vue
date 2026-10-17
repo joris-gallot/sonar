@@ -2,7 +2,7 @@
 import { Check, ChevronDown } from '@lucide/vue'
 import { computed } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 const props = defineProps<{
@@ -37,10 +37,13 @@ const summary = computed(() => {
         <CommandInput :placeholder="`Filter ${label}`" />
         <CommandList>
           <CommandEmpty>No {{ label }} in this time range.</CommandEmpty>
-          <CommandItem v-for="item in items" :key="item" :value="item" class="font-mono text-xs">
-            <Check class="size-3.5" :class="selected.includes(item) ? 'opacity-100' : 'opacity-0'" />
-            <span class="truncate">{{ item }}</span>
-          </CommandItem>
+          <!-- CommandItem requires a CommandGroup ancestor. -->
+          <CommandGroup>
+            <CommandItem v-for="item in items" :key="item" :value="item" class="font-mono text-xs">
+              <Check class="size-3.5" :class="selected.includes(item) ? 'opacity-100' : 'opacity-0'" />
+              <span class="truncate">{{ item }}</span>
+            </CommandItem>
+          </CommandGroup>
         </CommandList>
       </Command>
       <div v-if="selected.length" class="border-t p-1">
