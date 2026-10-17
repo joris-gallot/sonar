@@ -43,8 +43,8 @@ function revoke(id: string, keyName: string | null): void {
       API keys
     </h2>
     <p class="mt-1 text-sm text-muted-foreground">
-      Let coding agents search your logs through the sonar MCP server (setup in <span class="font-mono text-xs">packages/mcp/README.md</span>).
-      Keys can only read logs: they can't change alerts or settings.
+      Let coding agents search your logs and inbox through the sonar MCP server (setup in <span class="font-mono text-xs">packages/mcp/README.md</span>).
+      Keys can read logs and the inbox and triage inbox items; they can't change alerts or settings.
     </p>
 
     <form class="mt-5 flex flex-wrap items-end gap-2" @submit.prevent="create">

@@ -13,6 +13,7 @@ export const TEST_ENV: Record<keyof Env, string> = {
   BASE_URL: 'http://localhost:5175',
   AUTH_SECRET: 'integration-tests-secret-not-used-for-anything-real',
   LOG_INGEST_TOKENS: 'apps:test-token-apps,ops:test-token-ops',
+  INBOX_APP_KEYS: 'reviu:test-key-reviu,kinora:test-key-kinora',
   LOG_RETENTION_DAYS: '14',
   WEB_DIST_DIR: '',
 }

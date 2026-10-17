@@ -5,11 +5,11 @@ import { hc } from 'hono/client'
 export const API_KEY_HEADER = 'x-api-key'
 
 export function createClient(baseUrl: string, token: string, fetch?: typeof globalThis.fetch) {
-  return hc<AppType>(baseUrl, { headers: { [API_KEY_HEADER]: token }, fetch }).api.logs
+  return hc<AppType>(baseUrl, { headers: { [API_KEY_HEADER]: token }, fetch }).api
 }
 
-export type LogsClient = ReturnType<typeof createClient>
-export type LogEntry = InferResponseType<LogsClient['$get'], 200>['entries'][number]
+export type SonarClient = ReturnType<typeof createClient>
+export type LogEntry = InferResponseType<SonarClient['logs']['$get'], 200>['entries'][number]
 
 type OkBody<R> = R extends ClientResponse<infer T, 200, 'json'> ? T : never
 

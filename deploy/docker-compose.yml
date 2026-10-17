@@ -23,6 +23,7 @@ services:
       POSTGRES_DB: sonar
       LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:?}
       LOG_INGEST_TOKENS: ${LOG_INGEST_TOKENS:?}
+      INBOX_APP_KEYS: ${INBOX_APP_KEYS:?}
     ports:
       # Where Vector sends logs: bound to the VPS's Tailscale IP only, never the public interface.
       - ${TAILSCALE_IP:?}:3100:3100

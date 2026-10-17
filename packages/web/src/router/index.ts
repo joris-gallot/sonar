@@ -5,6 +5,8 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'logs', component: () => import('@/pages/LogsPage.vue') },
+    { path: '/inbox', name: 'inbox', component: () => import('@/pages/InboxPage.vue') },
+    { path: '/inbox/:id(\\d+)', name: 'inbox-item', component: () => import('@/pages/InboxPage.vue'), props: true },
     { path: '/alerts', name: 'alerts', component: () => import('@/pages/AlertsPage.vue') },
     { path: '/settings', name: 'settings', component: () => import('@/pages/SettingsPage.vue') },
     { path: '/sign-in', name: 'sign-in', component: () => import('@/pages/AuthPage.vue'), props: { mode: 'sign-in' }, meta: { public: true } },

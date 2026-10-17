@@ -13,6 +13,7 @@ The image is built by GitHub Actions (`Deploy` workflow, run manually), pushed t
    - `POSTGRES_PASSWORD`: a long random string.
    - `AUTH_SECRET`: output of `openssl rand -hex 32`.
    - `LOG_INGEST_TOKENS`: one `name:token` per VPS (`ops:…,apps:…`), tokens from `openssl rand -hex 32`. The name is the `host` shown in sonar.
+   - `INBOX_APP_KEYS`: one `name:key` per app sending feedback and crash reports (`reviu:…,kinora:…`), keys from `openssl rand -hex 32`. The name is the app shown in the inbox.
    - `SONAR_DOMAIN`: the UI's public domain, with a DNS record pointing at the ops VPS.
    - `TAILSCALE_IP`: output of `tailscale ip -4` on the ops VPS.
 3. In the GitHub repo, add the secrets `DOCKER_REGISTRY`, `DOCKER_REGISTRY_USERNAME`, `DOCKER_REGISTRY_PASSWORD`, `DOKPLOY_URL`, `DOKPLOY_API_KEY` and `DOKPLOY_COMPOSE_ID` (the compose service's id).

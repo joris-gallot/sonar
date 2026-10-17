@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "MCP server giving coding agents read access to sonar logs",
+  "description": "MCP server giving coding agents access to sonar logs and inbox",
   "bin": {
     "sonar-mcp": "./src/index.ts"
   },

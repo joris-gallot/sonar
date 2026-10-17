@@ -5,6 +5,22 @@ import { z } from 'zod'
 if (existsSync('.env'))
   process.loadEnvFile()
 
+/** `name:token` pairs, comma-separated, as a token → name map. */
+function namedTokens(variable: string) {
+  return z.string().transform((value, ctx) => {
+    const tokens = new Map<string, string>()
+    for (const pair of value.split(',').map(p => p.trim()).filter(Boolean)) {
+      const [name, token] = pair.split(':')
+      if (!name || !token || pair.split(':').length !== 2) {
+        ctx.addIssue({ code: 'custom', message: `Invalid ${variable} entry "${pair}", expected name:token` })
+        return z.NEVER
+      }
+      tokens.set(token, name)
+    }
+    return tokens
+  })
+}
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']),
   PORT: z.coerce.number().int(),
@@ -22,18 +38,9 @@ const envSchema = z.object({
   // Full days of logs kept besides today. At least 1: ingest accepts timestamps from yesterday.
   LOG_RETENTION_DAYS: z.coerce.number().int().min(1),
   // `name:token` pairs, comma-separated (e.g. `ops:abc,apps:def`). The name becomes the log `host`.
-  LOG_INGEST_TOKENS: z.string().transform((value, ctx) => {
-    const tokens = new Map<string, string>()
-    for (const pair of value.split(',').map(p => p.trim()).filter(Boolean)) {
-      const [name, token] = pair.split(':')
-      if (!name || !token || pair.split(':').length !== 2) {
-        ctx.addIssue({ code: 'custom', message: `Invalid LOG_INGEST_TOKENS entry "${pair}", expected name:token` })
-        return z.NEVER
-      }
-      tokens.set(token, name)
-    }
-    return tokens
-  }),
+  LOG_INGEST_TOKENS: namedTokens('LOG_INGEST_TOKENS'),
+  // Same format, one per app sending feedback and crash reports (e.g. `reviu:abc,kinora:def`). Unset: no app can.
+  INBOX_APP_KEYS: namedTokens('INBOX_APP_KEYS').optional().transform(v => v ?? new Map<string, string>()),
 })
 
 export type Env = z.infer<typeof envSchema>

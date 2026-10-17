@@ -1,5 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { LogsClient } from './client.ts'
+import type { SonarClient } from './client.ts'
 import type { LevelName } from './format.ts'
 import { z } from 'zod'
 import { unwrap } from './client.ts'
@@ -7,6 +7,18 @@ import { explorerUrl, formatLog, LOG_LEVELS, resolveRange } from './format.ts'
 
 const MAX_SEARCH_RESULTS = 200
 const MAX_REQUEST_LOGS = 500
+const MAX_INBOX_ITEMS = 100
+// A crash report can carry 40 KB of backtrace and 70 KB of logs.
+const MAX_REPORT_FIELD_CHARS = 8000
+
+function truncateReport(payload: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(payload).map(([key, value]) => {
+    if (typeof value !== 'string' || value.length <= MAX_REPORT_FIELD_CHARS)
+      return [key, value]
+    // Logs matter most at their end (right before the crash), a backtrace at its start.
+    return [key, key === 'recentLogs' ? `…${value.slice(-MAX_REPORT_FIELD_CHARS)}` : `${value.slice(0, MAX_REPORT_FIELD_CHARS)}…`]
+  }))
+}
 
 function ok(data: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }] }
@@ -40,7 +52,9 @@ const filterInput = {
   query: z.string().optional().describe('Case-insensitive substring of the message.'),
 }
 
-export function registerTools(server: McpServer, client: LogsClient, baseUrl: string): void {
+export function registerTools(server: McpServer, api: SonarClient, baseUrl: string): void {
+  const client = api.logs
+
   server.registerTool('list_services', {
     title: 'List services and hosts',
     description: 'Services and hosts (VPS) that sent logs in the range. Start here to find the service names to filter on.',
@@ -133,5 +147,62 @@ export function registerTools(server: McpServer, client: LogsClient, baseUrl: st
         ...Object.fromEntries(Object.entries(b.levels).map(([level, count]) => [names.get(level) ?? level, count])),
       })),
     })
+  }))
+
+  server.registerTool('list_inbox', {
+    title: 'List inbox items',
+    description: 'User feedback (bug reports, feature requests) and crash reports sent by the apps, most recent activity first. Crashes are grouped: same message and location is one item, with how many times it happened and in which app versions. Defaults to new (untriaged) items.',
+    inputSchema: {
+      status: z.enum(['new', 'handled', 'ignored', 'all']).optional().describe('Default new.'),
+      kind: z.enum(['crash', 'bug', 'feature']).optional().describe('Only crashes, bug reports or feature requests.'),
+      apps: z.array(z.string()).optional().describe('Only these apps (e.g. reviu, kinora).'),
+    },
+  }, input => guard(async () => {
+    const status = input.status ?? 'new'
+    const { items, counts } = await unwrap(api.inbox.$get({
+      query: { ...(status !== 'all' && { status }), ...(input.kind && { kind: input.kind }), app: input.apps ?? [], limit: String(MAX_INBOX_ITEMS) },
+    }))
+    return ok({
+      counts,
+      items: items.map(item => ({
+        id: item.id,
+        kind: item.kind,
+        app: item.app,
+        status: item.status,
+        title: item.title,
+        ...(item.kind === 'crash' && { count: item.count, versions: item.appVersions, firstSeen: item.firstSeenAt }),
+        lastSeen: item.lastSeenAt,
+        ...(item.kaneoTask && { kaneoTask: item.kaneoTask.url }),
+        url: `${baseUrl.replace(/\/$/, '')}/inbox/${item.id}`,
+      })),
+    })
+  }))
+
+  server.registerTool('get_inbox_item', {
+    title: 'Get an inbox item',
+    description: 'One feedback or crash with its latest reports as the app sent them: description, or message, location, backtrace, app version, platform, context and the recent logs captured before the crash.',
+    inputSchema: {
+      id: z.number().int().positive().describe('Item id, from list_inbox.'),
+      reports: z.number().int().min(1).max(20).optional().describe('How many of the latest reports to include (default 3).'),
+    },
+  }, input => guard(async () => {
+    const { item, reports } = await unwrap(api.inbox[':id'].$get({ param: { id: String(input.id) } }))
+    return ok({
+      ...item,
+      url: `${baseUrl.replace(/\/$/, '')}/inbox/${item.id}`,
+      reports: reports.slice(0, input.reports ?? 3).map(r => ({ receivedAt: r.receivedAt, ...truncateReport(r.payload) })),
+    })
+  }))
+
+  server.registerTool('update_inbox_status', {
+    title: 'Triage an inbox item',
+    description: 'Mark an item handled (fixed or answered), ignored (not worth acting on: new occurrences of an ignored crash stay quiet), or new again. A handled crash that happens again comes back to new by itself.',
+    inputSchema: {
+      id: z.number().int().positive().describe('Item id, from list_inbox.'),
+      status: z.enum(['new', 'handled', 'ignored']),
+    },
+  }, input => guard(async () => {
+    const item = await unwrap(api.inbox[':id'].$patch({ param: { id: String(input.id) }, json: { status: input.status } }))
+    return ok({ id: item.id, status: item.status, title: item.title })
   }))
 }

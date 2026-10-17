@@ -5,7 +5,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { createClient } from './client.ts'
 import { registerTools } from './tools.ts'
 
-const USAGE = `sonar-mcp: MCP server giving coding agents read access to sonar logs.
+const USAGE = `sonar-mcp: MCP server giving coding agents access to sonar logs and inbox.
 
 Environment:
   SONAR_URL    sonar's URL, e.g. https://sonar.example.com

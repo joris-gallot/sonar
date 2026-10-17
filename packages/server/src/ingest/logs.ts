@@ -1,5 +1,4 @@
 import { Buffer } from 'node:buffer'
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { gunzip } from 'node:zlib'
 import { Hono } from 'hono'
@@ -10,6 +9,7 @@ import { createRecentKeys, vectorEventKey } from '../logs/dedupe.ts'
 import { logStore } from '../logs/index.ts'
 import { logBus } from '../logs/live.ts'
 import { normalizeVectorEvent, parseBatch } from '../logs/normalize.ts'
+import { createBearerAuth } from './tokens.ts'
 
 const gunzipAsync = promisify(gunzip)
 
@@ -20,23 +20,8 @@ const recentEvents = createRecentKeys(50_000)
 const MAX_BODY_BYTES = 10 * 1024 * 1024
 const MAX_DECOMPRESSED_BYTES = 20 * 1024 * 1024
 
-const digest = (value: string): Buffer => createHash('sha256').update(value).digest()
-const tokenDigests = [...env.LOG_INGEST_TOKENS].map(([token, host]) => ({ digest: digest(token), host }))
-
-/** Returns the host name bound to the bearer token, or undefined when it matches none. */
-function authenticate(header: string | undefined): string | undefined {
-  const token = header?.match(/^Bearer (.+)$/)?.[1]
-  if (!token)
-    return undefined
-  const candidate = digest(token)
-  // Compare against every token so timing doesn't reveal which one matched.
-  let host: string | undefined
-  for (const entry of tokenDigests) {
-    if (timingSafeEqual(candidate, entry.digest))
-      host = entry.host
-  }
-  return host
-}
+// The token's name is the host.
+const authenticate = createBearerAuth(env.LOG_INGEST_TOKENS)
 
 class UnsupportedEncodingError extends Error {}
 

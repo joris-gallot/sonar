@@ -107,6 +107,32 @@ describe('log_volume', () => {
   })
 })
 
+describe('inbox tools', () => {
+  it('lists new items with links and triages them', async () => {
+    response = { items: [{ id: 7, kind: 'crash', app: 'reviu', status: 'new', title: 'boom', count: 3, appVersions: ['1.3.0'], firstSeenAt: 'a', lastSeenAt: 'b', kaneoTask: null }], counts: { new: 1, handled: 0, ignored: 0 }, apps: ['reviu'] }
+    const call = await connect()
+
+    const listed = JSON.parse((await call('list_inbox', { kind: 'crash' })).text)
+    expect(requests[0]!.url.pathname).toBe('/api/inbox')
+    expect(requests[0]!.url.searchParams.get('status')).toBe('new')
+    expect(requests[0]!.url.searchParams.get('kind')).toBe('crash')
+    expect(listed.items).toEqual([{ id: 7, kind: 'crash', app: 'reviu', status: 'new', title: 'boom', count: 3, versions: ['1.3.0'], firstSeen: 'a', lastSeen: 'b', url: 'https://sonar.test/inbox/7' }])
+
+    response = { id: 7, status: 'handled', title: 'boom' }
+    expect(JSON.parse((await call('update_inbox_status', { id: 7, status: 'handled' })).text)).toEqual({ id: 7, status: 'handled', title: 'boom' })
+    expect(requests[1]!.url.pathname).toBe('/api/inbox/7')
+  })
+
+  it('keeps the end of long recent logs', async () => {
+    response = { item: { id: 7, title: 'boom' }, reports: [{ receivedAt: 'r', payload: { message: 'boom', recentLogs: `${'x'.repeat(9000)}LAST LINE` } }] }
+    const call = await connect()
+
+    const body = JSON.parse((await call('get_inbox_item', { id: 7 })).text)
+    expect(body.reports[0].recentLogs).toMatch(/^….*LAST LINE$/s)
+    expect(body.reports[0].recentLogs.length).toBe(8001)
+  })
+})
+
 describe('resolveRange', () => {
   const now = Date.parse('2026-10-17T12:00:00Z')
 

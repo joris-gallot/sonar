@@ -4,6 +4,8 @@ import process from 'node:process'
 import { auth } from '../src/auth/index.ts'
 import { hasAccount, prepareSetup, SETUP_CODE_HEADER } from '../src/auth/setup.ts'
 import { db } from '../src/db/index.ts'
+import { inboxItem } from '../src/db/schemas/index.ts'
+import { recordCrash, recordFeedback } from '../src/inbox/store.ts'
 import { logger } from '../src/lib/logger.ts'
 import { logStore } from '../src/logs/index.ts'
 import { LOG_LEVELS } from '../src/logs/store.ts'
@@ -54,8 +56,34 @@ async function seedAccount(): Promise<void> {
   logger.info(`dev account created: ${DEV_ACCOUNT.email} / ${DEV_ACCOUNT.password}`)
 }
 
+const desktopCrash = {
+  message: 'called `Option::unwrap()` on a `None` value',
+  location: 'crates/git/src/diff.rs:214:38',
+  backtrace: '   0: std::panicking::begin_panic_handler\n   1: core::panicking::panic\n   2: core::option::unwrap_failed\n   3: reviu_git::diff::DiffView::hunk_at\n             at crates/git/src/diff.rs:214:38\n   4: reviu_app::workspace::Workspace::render',
+  os: 'macos',
+  osVersion: '15.4',
+  arch: 'aarch64',
+  workspaceContext: { dockTab: 'changes', diffView: 'split', agent: 'claude', agentTurnRunning: true },
+  recentLogs: '2026-10-17T09:12:01Z INFO opening workspace ~/code/reviu\n2026-10-17T09:12:04Z WARN diff took 812ms\n2026-10-17T09:12:05Z ERROR hunk index out of range',
+}
+
+async function seedInbox(): Promise<void> {
+  // Feedback isn't grouped: seeding twice would duplicate it.
+  if ((await db.select({ id: inboxItem.id }).from(inboxItem).limit(1)).length) {
+    logger.info('the inbox already has items, skipping the examples')
+    return
+  }
+  await recordFeedback('kinora', { type: 'bug', title: 'Flaky badge stays after the test is fixed', description: 'The test passed on the last 5 runs but the dashboard still shows it as flaky.', userEmail: 'sam@example.com', appVersion: '0.4.0' })
+  await recordFeedback('reviu', { type: 'feature', title: 'Keyboard shortcut to jump to the next unresolved comment', description: '', userEmail: 'alex@example.com' })
+  for (const appVersion of ['1.2.9', '1.3.0', '1.3.0'])
+    await recordCrash('reviu', { ...desktopCrash, appVersion, happenedAt: new Date().toISOString() })
+  await recordCrash('reviu', { message: 'failed to spawn the agent process: No such file or directory (os error 2)', location: 'crates/agent/src/process.rs:88:14', appVersion: '1.3.0', os: 'linux', arch: 'x86_64' })
+  logger.info('inserted inbox examples')
+}
+
 async function seed(): Promise<void> {
   await seedAccount()
+  await seedInbox()
   const now = Date.now()
   await logStore.ensurePartitions(new Date(now - DAY_MS), new Date(now))
 
