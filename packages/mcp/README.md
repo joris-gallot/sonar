@@ -1,6 +1,6 @@
 # @sonar/mcp
 
-MCP server giving coding agents access to sonar's logs, inbox, errors, website traffic and uptime, to debug production from the editor.
+MCP server giving coding agents access to sonar's logs, inbox, errors, website traffic, uptime and server metrics, to debug production from the editor.
 
 ## Tools
 
@@ -18,12 +18,13 @@ MCP server giving coding agents access to sonar's logs, inbox, errors, website t
 - `traffic_overview`: a site's visitors, visits, pageviews, bounce rate and top pages, referrers, countries and clients over a range, against the period before.
 - `list_events`: a site's custom events, or one event's properties and their values.
 - `uptime_status`: the uptime checks (state, last answer, uptime over 24 h and 30 days), or one check with its outages and answer times.
+- `server_metrics`: CPU, memory, disk, load and network of each VPS, or one VPS's history over a range with its containers' CPU and memory.
 
 Ranges take `since` (`30m`, `6h`, `7d`) or explicit `from` / `to`.
 
 ## Setup
 
-1. In sonar, Settings → API keys, create a key. Keys can read logs, the inbox, errors, traffic and uptime, and change the status of inbox items and issues; nothing else.
+1. In sonar, Settings → API keys, create a key. Keys can read logs, the inbox, errors, traffic, uptime and server metrics, and change the status of inbox items and issues; nothing else.
 2. Run `pnpm install` in this repo (Node 26 runs the TypeScript sources directly, no build).
 3. Add the server to Claude Code, for every project:
 

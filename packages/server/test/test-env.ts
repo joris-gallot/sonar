@@ -19,5 +19,6 @@ export const TEST_ENV: Record<keyof Env, string> = {
   ERROR_RETENTION_DAYS: '90',
   TRAFFIC_RETENTION_DAYS: '180',
   UPTIME_RETENTION_DAYS: '90',
+  METRICS_RETENTION_DAYS: '30',
   WEB_DIST_DIR: '',
 }

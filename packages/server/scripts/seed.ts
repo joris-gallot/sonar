@@ -6,7 +6,7 @@ import { createSite, recordWebEvent } from '../src/analytics/store.ts'
 import { auth } from '../src/auth/index.ts'
 import { hasAccount, prepareSetup, SETUP_CODE_HEADER } from '../src/auth/setup.ts'
 import { db } from '../src/db/index.ts'
-import { inboxItem, site, uptimeCheck, uptimeIncident, uptimeResult } from '../src/db/schemas/index.ts'
+import { containerMetric, dockerContainer, hostMetric, inboxItem, site, uptimeCheck, uptimeIncident, uptimeResult } from '../src/db/schemas/index.ts'
 import { recordCrash, recordFeedback } from '../src/inbox/store.ts'
 import { logger } from '../src/lib/logger.ts'
 import { logStore } from '../src/logs/index.ts'
@@ -179,11 +179,70 @@ async function seedUptime(): Promise<void> {
   logger.info(`inserted ${results} uptime results`)
 }
 
+const SERVERS = {
+  apps: { cores: 4, memory: 8e9, disk: 160e9, containers: ['kinora-backend', 'kinora-frontend', 'kinora-postgres', 'reviu-backend', 'reviu-postgres', 'reviu-redis', 'reviu-landing', 'kinora-landing'] },
+  ops: { cores: 2, memory: 4e9, disk: 80e9, containers: ['sonar', 'sonar-postgres', 'dokploy', 'dokploy-traefik', 'kaneo-app', 'docker-registry'] },
+}
+
+/** A month of server metrics: 5-minute averages, then raw 30 s scrapes for the last two days, as the compaction leaves them. */
+async function seedMetrics(): Promise<void> {
+  if ((await db.select({ host: hostMetric.host }).from(hostMetric).limit(1)).length) {
+    logger.info('metrics already exist, skipping the metrics examples')
+    return
+  }
+  const now = Date.now()
+  const rawFrom = now - 2 * DAY_MS
+  let rows = 0
+  for (const [host, server] of Object.entries(SERVERS)) {
+    const containers = server.containers.map((service, i) => ({ id: randomUUID().replaceAll('-', '').repeat(2), service, memory: (0.4 + Math.random()) * 1.5e8 * (service.includes('postgres') ? 2.5 : 1), cpu: 0.002 + 0.01 * Math.random() * (i < 2 ? 3 : 1) }))
+    await db.insert(dockerContainer).values(containers.map(c => ({ host, containerId: c.id, name: `${c.service}-1`, service: c.service, lastSeenAt: new Date(now) })))
+    const hostRows: (typeof hostMetric.$inferInsert)[] = []
+    const containerRows: (typeof containerMetric.$inferInsert)[] = []
+    for (let t = Math.floor((now - 30 * DAY_MS) / 300_000) * 300_000; t <= now; t += t < rawFrom ? 300_000 : 30_000) {
+      const hour = new Date(t).getHours()
+      // Busier in the day, a nightly backup at 3 h, and the disk filling slowly over the month.
+      const day = hour >= 8 && hour <= 22 ? 1 : 0.4
+      const backup = hour === 3 ? 1 : 0
+      const busy = Math.min(1, 0.06 * day + 0.25 * backup + Math.random() * 0.04)
+      const bucketSeconds = t < rawFrom ? 300 : 30
+      hostRows.push({
+        host,
+        ts: new Date(t),
+        bucketSeconds,
+        cpu: busy,
+        cores: server.cores,
+        memoryUsed: server.memory * (0.45 + 0.1 * day + Math.random() * 0.03),
+        memoryTotal: server.memory,
+        swapUsed: 5e7 + backup * 2e8,
+        swapTotal: 2e9,
+        load1: server.cores * busy * 1.2,
+        load5: server.cores * busy,
+        load15: server.cores * busy * 0.9,
+        diskUsed: server.disk * (0.38 + 0.08 * (t - now + 30 * DAY_MS) / (30 * DAY_MS)),
+        diskTotal: server.disk,
+        diskRead: 2e5 * day + backup * 4e7 + Math.random() * 1e5,
+        diskWrite: 6e5 * day + backup * 1e7 + Math.random() * 2e5,
+        netRx: 4e4 * day + backup * 5e5 + Math.random() * 2e4,
+        netTx: 9e4 * day + backup * 3e6 + Math.random() * 3e4,
+      })
+      for (const c of containers)
+        containerRows.push({ host, containerId: c.id, ts: new Date(t), bucketSeconds, cpu: c.cpu * day * (0.6 + Math.random() * 0.8), memory: c.memory * (0.95 + Math.random() * 0.1) })
+    }
+    for (let i = 0; i < hostRows.length; i += 1000)
+      await db.insert(hostMetric).values(hostRows.slice(i, i + 1000))
+    for (let i = 0; i < containerRows.length; i += 1000)
+      await db.insert(containerMetric).values(containerRows.slice(i, i + 1000))
+    rows += hostRows.length + containerRows.length
+  }
+  logger.info(`inserted ${rows} metric rows`)
+}
+
 async function seed(): Promise<void> {
   await seedAccount()
   await seedInbox()
   await seedAnalytics()
   await seedUptime()
+  await seedMetrics()
   const now = Date.now()
   await logStore.ensurePartitions(new Date(now - DAY_MS), new Date(now))
 

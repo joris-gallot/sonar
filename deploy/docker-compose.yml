@@ -27,6 +27,7 @@ services:
       ERROR_RETENTION_DAYS: ${ERROR_RETENTION_DAYS:?}
       TRAFFIC_RETENTION_DAYS: ${TRAFFIC_RETENTION_DAYS:?}
       UPTIME_RETENTION_DAYS: ${UPTIME_RETENTION_DAYS:?}
+      METRICS_RETENTION_DAYS: ${METRICS_RETENTION_DAYS:?}
       LOG_INGEST_TOKENS: ${LOG_INGEST_TOKENS:?}
       INBOX_APP_KEYS: ${INBOX_APP_KEYS:?}
     ports:
@@ -38,7 +39,7 @@ services:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
       # Everything but log ingest, which only Vector calls, over Tailscale.
-      - traefik.http.routers.sonar.rule=Host(`${SONAR_DOMAIN:?}`) && !PathPrefix(`/ingest/logs`)
+      - traefik.http.routers.sonar.rule=Host(`${SONAR_DOMAIN:?}`) && !PathPrefix(`/ingest/logs`) && !PathPrefix(`/ingest/metrics`)
       - traefik.http.routers.sonar.entrypoints=websecure
       - traefik.http.routers.sonar.tls.certResolver=letsencrypt
       - traefik.http.services.sonar.loadbalancer.server.port=3100

@@ -6,6 +6,7 @@ import { analyticsApi } from './api/analytics.ts'
 import { errorsApi } from './api/errors.ts'
 import { inboxApi } from './api/inbox.ts'
 import { logsApi } from './api/logs.ts'
+import { serversApi } from './api/servers.ts'
 import { settingsApi } from './api/settings.ts'
 import { uptimeApi } from './api/uptime.ts'
 import { auth } from './auth/index.ts'
@@ -14,6 +15,7 @@ import { hasAccount } from './auth/setup.ts'
 import { analyticsIngest } from './ingest/analytics.ts'
 import { inboxIngest } from './ingest/inbox.ts'
 import { logIngest } from './ingest/logs.ts'
+import { metricIngest } from './ingest/metrics.ts'
 import { logRejections } from './ingest/rejections.ts'
 import { sentryUpload } from './ingest/sentry-upload.ts'
 import { sentryIngest } from './ingest/sentry.ts'
@@ -52,6 +54,7 @@ export const app = new Hono()
   .use('/api/:projectId{[0-9]+}/*', logRejections)
   // Bearer tokens, not sessions: Vector authenticates per host.
   .route('/ingest', logIngest)
+  .route('/ingest', metricIngest)
   // One key per app (INBOX_APP_KEYS); the apps' backends relay their users' feedback and crashes.
   .route('/ingest', inboxIngest)
   // Public website tracker (/script.js) and its ingest (/ingest/events), for the sites' visitors.
@@ -71,6 +74,7 @@ export const app = new Hono()
   .use('/api/errors/*', requireSessionOrKey(c => c.req.method === 'PATCH' && c.req.path.startsWith('/api/errors/issues/')))
   .use('/api/traffic/*', requireSessionOrKey())
   .use('/api/uptime/*', requireSessionOrKey())
+  .use('/api/servers/*', requireSessionOrKey())
   .use('/api/settings/*', requireSession)
   .route('/api/logs', logsApi)
   .route('/api/alerts', alertsApi)
@@ -78,6 +82,7 @@ export const app = new Hono()
   .route('/api/errors', errorsApi)
   .route('/api/traffic', analyticsApi)
   .route('/api/uptime', uptimeApi)
+  .route('/api/servers', serversApi)
   .route('/api/settings', settingsApi)
 
 export type AppType = typeof app

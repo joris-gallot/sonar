@@ -257,6 +257,39 @@ describe('traffic and uptime tools', () => {
   })
 })
 
+describe('server_metrics', () => {
+  it('lists the hosts, then details one without the containers\' history', async () => {
+    const host = { host: 'apps', ts: '2026-10-18T12:00:00.000Z', bucketSeconds: 30, cpu: 0.1, cores: 4, memoryUsed: 4e9, memoryTotal: 8e9, swapUsed: 0, swapTotal: 2e9, load1: 0.4, load5: 0.3, load15: 0.2, diskUsed: 60e9, diskTotal: 160e9, diskRead: 1e5, diskWrite: 2e5, netRx: 5e4, netTx: 9e4 }
+    const call = await (async () => {
+      const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : input)
+        requests.push({ url, headers: new Headers(init?.headers) })
+        return Response.json(url.pathname.endsWith('/hosts')
+          ? [host]
+          : { bucketSeconds: 120, series: [{ ts: host.ts, cpu: 0.1 }], containers: [{ containerId: 'c1', name: 'reviu-backend-1', service: 'reviu-backend', ts: host.ts, cpu: 0.02, memory: 1.5e8, history: [{ ts: host.ts, cpu: 0.02, memory: 1.5e8 }] }] })
+      }
+      const server = new McpServer({ name: 'sonar', version: '0.0.0' })
+      registerTools(server, createClient(BASE_URL, 'sonar_key', fetch), BASE_URL)
+      const [a, b] = InMemoryTransport.createLinkedPair()
+      const client = new Client({ name: 'test', version: '0.0.0' })
+      await Promise.all([server.connect(b), client.connect(a)])
+      return async (args: Record<string, unknown>) => {
+        const result = await client.callTool({ name: 'server_metrics', arguments: args }) as { content: { text: string }[], isError?: boolean }
+        return { isError: result.isError ?? false, text: result.content[0]!.text }
+      }
+    })()
+
+    expect(JSON.parse((await call({})).text)).toEqual([expect.objectContaining({ host: 'apps', url: `${BASE_URL}/servers?host=apps` })])
+    expect((await call({ host: 'web' })).text).toContain('Hosts: apps')
+
+    const detail = JSON.parse((await call({ host: 'apps', since: '24h' })).text)
+    const query = requests.at(-1)!.url
+    expect(query.pathname).toBe('/api/servers/hosts/apps')
+    expect(new Date(query.searchParams.get('to')!).getTime() - new Date(query.searchParams.get('from')!).getTime()).toBe(24 * 3600_000)
+    expect(detail.containers).toEqual([{ containerId: 'c1', name: 'reviu-backend-1', service: 'reviu-backend', ts: host.ts, cpu: 0.02, memory: 1.5e8 }])
+  })
+})
+
 describe('resolveRange', () => {
   const now = Date.parse('2026-10-17T12:00:00Z')
 

@@ -403,4 +403,30 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
     const detail = await unwrap(api.uptime.checks[':id'].$get({ param: { id: String(check.id) } }))
     return ok({ ...check, incidents: detail.incidents, [`responsesPer${detail.bucketMinutes}Minutes`]: detail.responses })
   }))
+
+  server.registerTool('server_metrics', {
+    title: 'Server and container metrics',
+    description: 'CPU, memory, disk, load and network of the VPS (from Vector on each one), and CPU and memory of their containers. Without a host: the latest values of every host. With a host: its history over the range (averaged buckets) and its containers, heaviest first. CPU is a share of the whole machine (0.5 = half of all cores), bytes are raw numbers, network and disk I/O in bytes per second.',
+    inputSchema: {
+      host: z.string().min(1).optional().describe('Host name (VPS, e.g. apps or ops), from a call without host.'),
+      ...rangeInput('6h'),
+    },
+  }, input => guard(async () => {
+    const hosts = await unwrap(api.servers.hosts.$get())
+    if (!input.host)
+      return ok(hosts.map(h => ({ ...h, url: `${baseUrl.replace(/\/$/, '')}/servers?host=${encodeURIComponent(h.host)}` })))
+    if (!hosts.some(h => h.host === input.host))
+      return fail(`no metrics from host ${input.host}. Hosts: ${hosts.map(h => h.host).join(', ') || 'none'}.`)
+    const { from, to } = resolveRange(input, '6h')
+    const detail = await unwrap(api.servers.hosts[':host'].$get({ param: { host: input.host }, query: { from: from.toISOString(), to: to.toISOString() } }))
+    return ok({
+      host: input.host,
+      range: { from: from.toISOString(), to: to.toISOString() },
+      url: `${baseUrl.replace(/\/$/, '')}/servers?host=${encodeURIComponent(input.host)}`,
+      bucketSeconds: detail.bucketSeconds,
+      series: detail.series,
+      // The history of each container would flood the context: its latest values are enough here.
+      containers: detail.containers.map(({ history: _history, ...c }) => c),
+    })
+  }))
 }

@@ -8,6 +8,7 @@ const vectorEventSchema = z.looseObject({
   message: z.string(),
   timestamp: z.string().optional(),
   container_name: z.string().optional(),
+  container_id: z.string().optional(),
   image: z.string().optional(),
   stream: z.string().optional(),
   label: z.record(z.string(), z.string()).optional(),
@@ -101,6 +102,15 @@ function clampTimestamp(ts: Date, receivedAt: Date): Date | undefined {
   const earliest = Date.UTC(receivedAt.getUTCFullYear(), receivedAt.getUTCMonth(), receivedAt.getUTCDate()) - DAY_MS
   const latest = receivedAt.getTime() + MAX_FUTURE_MS
   return ts.getTime() >= earliest && ts.getTime() <= latest ? ts : undefined
+}
+
+/** The container a docker_logs event came from, with the service its logs are filed under. */
+export function containerOf(raw: unknown): { containerId: string, name: string, service: string } | undefined {
+  const parsed = vectorEventSchema.safeParse(raw)
+  const event = parsed.success ? parsed.data : undefined
+  if (!event?.container_id)
+    return undefined
+  return { containerId: event.container_id, name: event.container_name?.replace(/^\//, '') ?? event.container_id.slice(0, 12), service: stripNul(resolveService(event)) }
 }
 
 /** Returns null for events that are not valid docker_logs events or carry an empty line. */

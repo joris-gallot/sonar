@@ -9,6 +9,7 @@ import { env } from './lib/env.ts'
 import { logger } from './lib/logger.ts'
 import { logStore } from './logs/index.ts'
 import { runLogMaintenance, scheduleLogMaintenance } from './logs/maintenance.ts'
+import { scheduleMetrics } from './metrics/scheduler.ts'
 import { scheduleUptime } from './uptime/scheduler.ts'
 
 function start(): void {
@@ -37,6 +38,7 @@ runLogMaintenance(logStore, new Date(), env.LOG_RETENTION_DAYS)
     scheduleErrorRetention(env.ERROR_RETENTION_DAYS)
     scheduleTrafficRetention(env.TRAFFIC_RETENTION_DAYS)
     scheduleUptime(env.UPTIME_RETENTION_DAYS)
+    scheduleMetrics(env.METRICS_RETENTION_DAYS)
     return startAlerts()
   })
   .then(() => {

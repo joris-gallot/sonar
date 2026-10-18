@@ -1,9 +1,33 @@
-# Ships every container's stdout/stderr on this host to sonar.
+# Ships every container's stdout/stderr on this host to sonar, and the host's and containers' metrics.
 data_dir: /var/lib/vector
 
 sources:
   docker:
     type: docker_logs
+
+  # Read from the host's /proc and /sys (PROCFS_ROOT / SYSFS_ROOT in the compose file).
+  host:
+    type: host_metrics
+    scrape_interval_secs: 30
+    collectors: [cpu, memory, load, filesystem, disk, network, cgroups]
+    filesystem:
+      # The root filesystem: inside the container, `/` is the overlay sitting on the host's root disk.
+      mountpoints:
+        includes: [/]
+    disk:
+      # Whole disks only: partitions would count the same bytes twice.
+      devices:
+        includes: [sd?, vd?, xvd?, nvme?n?]
+    network:
+      # Container bridges and the tailnet would count traffic twice.
+      devices:
+        excludes: [lo, 'veth*', 'docker*', 'br-*', 'tailscale*']
+    cgroups:
+      # One cgroup per container: system.slice/docker-<id>.scope with Docker's systemd driver, docker/<id> with cgroupfs.
+      # The parents must be listed too, or the walk doesn't reach the containers.
+      levels: 3
+      groups:
+        includes: [system.slice, 'system.slice/docker-*.scope', docker, 'docker/*']
 
 transforms:
   # Containers labelled `sonar.ignore=true` (like Vector itself) are not shipped.
@@ -33,4 +57,25 @@ sinks:
     buffer:
       type: disk
       max_size: 536870912
+      when_full: drop_newest
+
+  sonar_metrics:
+    type: http
+    inputs: [host]
+    uri: '${SONAR_URL}/ingest/metrics'
+    method: post
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    compression: gzip
+    auth:
+      strategy: bearer
+      token: '${SONAR_TOKEN}'
+    batch:
+      timeout_secs: 5
+    # A few hours of scrapes, so a sonar restart leaves no hole in the charts.
+    buffer:
+      type: disk
+      max_size: 268435488
       when_full: drop_newest

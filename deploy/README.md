@@ -1,6 +1,6 @@
 # Deploying sonar
 
-sonar runs on the ops VPS; Vector runs on every VPS and ships container logs to it over Tailscale.
+sonar runs on the ops VPS; Vector runs on every VPS and ships container logs and host and container metrics to it over Tailscale.
 Both are Dokploy **Compose** services whose compose files come from this repository.
 
 ## 1. sonar on the ops VPS
@@ -16,13 +16,14 @@ The image is built by GitHub Actions (`Deploy` workflow, run manually), pushed t
    - `ERROR_RETENTION_DAYS`: days of error events kept (e.g. 90).
    - `TRAFFIC_RETENTION_DAYS`: days of website pageviews and events kept (e.g. 180).
    - `UPTIME_RETENTION_DAYS`: days of uptime check results kept, at least 30 (e.g. 90).
+   - `METRICS_RETENTION_DAYS`: days of server and container metrics kept, at least 3 (e.g. 30).
    - `INBOX_APP_KEYS`: one `name:key` per app sending feedback and crash reports (`reviu:…,kinora:…`), keys from `openssl rand -hex 32`. The name is the app shown in the inbox.
    - `SONAR_DOMAIN`: the UI's public domain, with a DNS record pointing at the ops VPS.
    - `TAILSCALE_IP`: output of `tailscale ip -4` on the ops VPS.
 3. In the GitHub repo, add the secrets `DOCKER_REGISTRY`, `DOCKER_REGISTRY_USERNAME`, `DOCKER_REGISTRY_PASSWORD`, `DOKPLOY_URL`, `DOKPLOY_API_KEY` and `DOKPLOY_COMPOSE_ID` (the compose service's id).
 4. Run the `Deploy` workflow, then open `https://<SONAR_DOMAIN>` and create the account. Sonar has a single account; signing up needs the setup code printed in the container logs (`No account yet: … with setup code …`).
 
-The UI goes through Dokploy's Traefik (labels in the compose file, not the Domains tab), with a Let's Encrypt certificate. Traefik doesn't route `/ingest/logs`: log ingest is reachable only on port 3100, bound to the Tailscale IP. Tailscale must be up when Docker starts the container; if it isn't, the restart policy retries until it is. Sign in through the domain: on `http://<TAILSCALE_IP>:3100` the browser drops the secure session cookie.
+The UI goes through Dokploy's Traefik (labels in the compose file, not the Domains tab), with a Let's Encrypt certificate. Traefik doesn't route `/ingest/logs` and `/ingest/metrics`: Vector's ingest is reachable only on port 3100, bound to the Tailscale IP. Tailscale must be up when Docker starts the container; if it isn't, the restart policy retries until it is. Sign in through the domain: on `http://<TAILSCALE_IP>:3100` the browser drops the secure session cookie.
 
 ## 2. Vector on each VPS (ops and apps)
 
@@ -34,7 +35,9 @@ The UI goes through Dokploy's Traefik (labels in the compose file, not the Domai
 
 Vector uses the host network: from a Docker bridge network, the host's own Tailscale IP is unreachable, so Vector on the ops VPS couldn't reach sonar.
 
-Vector keeps undelivered batches in a disk buffer (512 MB), so logs written while sonar is down arrive once it is back.
+Vector keeps undelivered batches in disk buffers (512 MB for logs, 256 MB for metrics), so what happens while sonar is down arrives once it is back.
+
+Metrics come from Vector's `host_metrics` source every 30 s: it reads the host's `/proc` and `/sys`, mounted read-only (`PROCFS_ROOT`, `SYSFS_ROOT`). Disk space is the root filesystem's; containers are found through their cgroups (`system.slice/docker-<id>.scope` or `docker/<id>`), and named from their logs.
 
 ## Container labels
 

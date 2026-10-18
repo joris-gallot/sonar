@@ -11,6 +11,7 @@ export const router = createRouter({
     { path: '/errors/:id(\\d+)', name: 'error-issue', component: () => import('@/pages/ErrorsPage.vue'), props: true },
     { path: '/uptime', name: 'uptime', component: () => import('@/pages/UptimePage.vue') },
     { path: '/uptime/:id(\\d+)', name: 'uptime-check', component: () => import('@/pages/UptimePage.vue'), props: true },
+    { path: '/servers', name: 'servers', component: () => import('@/pages/ServersPage.vue') },
     { path: '/traffic', name: 'traffic', component: () => import('@/pages/TrafficPage.vue') },
     { path: '/alerts', name: 'alerts', component: () => import('@/pages/AlertsPage.vue') },
     { path: '/settings', name: 'settings', component: () => import('@/pages/SettingsPage.vue') },

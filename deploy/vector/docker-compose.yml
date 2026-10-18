@@ -1,4 +1,4 @@
-# Vector on each VPS (Dokploy compose service, compose path: deploy/vector/docker-compose.yml).
+# Vector on each VPS: logs and metrics (Dokploy compose service, compose path: deploy/vector/docker-compose.yml).
 name: vector
 
 services:
@@ -16,8 +16,13 @@ services:
       SONAR_URL: ${SONAR_URL:?}
       # This VPS's token from LOG_INGEST_TOKENS.
       SONAR_TOKEN: ${SONAR_TOKEN:?}
+      # host_metrics reads the host's, not the container's, CPU, memory, disks and cgroups.
+      PROCFS_ROOT: /host/proc
+      SYSFS_ROOT: /host/sys
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
       - ./vector.yaml:/etc/vector/vector.yaml:ro
       - vector-data:/var/lib/vector
 
