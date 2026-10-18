@@ -89,7 +89,7 @@ function remove(site: Site): void {
       No websites yet.
     </p>
     <ul v-else class="mt-5 divide-y rounded-md border">
-      <li v-for="site in sites.data.value" :key="site.id" class="grid gap-1.5 px-3 py-2.5">
+      <li v-for="site in sites.data.value" :key="site.id" class="grid grid-cols-1 gap-1.5 px-3 py-2.5">
         <div class="flex items-center gap-3 text-sm">
           <span class="min-w-0 flex-1 truncate font-medium">{{ site.name }}</span>
           <span class="truncate text-xs text-muted-foreground">{{ site.domains.length ? site.domains.join(', ') : 'Any domain' }}</span>
