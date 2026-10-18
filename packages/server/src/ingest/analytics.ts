@@ -41,23 +41,23 @@ export const analyticsIngest = new Hono()
     'Content-Type': 'text/javascript; charset=utf-8',
     'Cache-Control': 'public, max-age=3600',
   }))
-  .post('/ingest/events', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: c => c.json({}, 413) }), async (c) => {
+  .post('/ingest/events', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: c => c.json({ error: 'payload too large' }, 413) }), async (c) => {
     c.header('Access-Control-Allow-Origin', '*')
     const now = new Date()
     const ip = clientIp(c)
     if (overLimit(ip, now.getTime()))
-      return c.json({}, 429)
+      return c.json({ error: 'rate limit exceeded' }, 429)
 
     let body: unknown
     try {
       body = JSON.parse(await c.req.text())
     }
     catch {
-      return c.json({}, 400)
+      return c.json({ error: 'invalid JSON' }, 400)
     }
     const parsed = trackSchema.safeParse(body)
     if (!parsed.success)
-      return c.json({}, 400)
+      return c.json({ error: 'invalid payload' }, 400)
     // Identities aren't stored: visitors stay anonymous.
     if (parsed.data.type === 'identify')
       return c.json({}, 200)
@@ -65,9 +65,9 @@ export const analyticsIngest = new Hono()
     const payload = parsed.data.payload
     const siteRow = await findSite(payload.website)
     if (!siteRow)
-      return c.json({}, 404)
+      return c.json({ error: `unknown site ${payload.website}` }, 404)
     if (siteRow.domains.length && !siteRow.domains.includes(payload.hostname ?? ''))
-      return c.json({}, 403)
+      return c.json({ error: `hostname ${payload.hostname ?? '(none)'} not allowed for ${siteRow.name}` }, 403)
 
     const userAgent = c.req.header('user-agent') ?? ''
     const client = parseClient(userAgent, payload.screen)

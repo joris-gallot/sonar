@@ -13,6 +13,7 @@ import { hasAccount } from './auth/setup.ts'
 import { analyticsIngest } from './ingest/analytics.ts'
 import { inboxIngest } from './ingest/inbox.ts'
 import { logIngest } from './ingest/logs.ts'
+import { logRejections } from './ingest/rejections.ts'
 import { sentryUpload } from './ingest/sentry-upload.ts'
 import { sentryIngest } from './ingest/sentry.ts'
 import { env } from './lib/env.ts'
@@ -43,6 +44,11 @@ export const app = new Hono()
     },
   }))
   .get('/health', c => c.json({ status: 'ok' }))
+  // Public ingest (not /ingest/logs, which would log its own batches): refused requests are logged.
+  .use('/ingest/events', logRejections)
+  .use('/ingest/feedback', logRejections)
+  .use('/ingest/crashes', logRejections)
+  .use('/api/:projectId{[0-9]+}/*', logRejections)
   // Bearer tokens, not sessions: Vector authenticates per host.
   .route('/ingest', logIngest)
   // One key per app (INBOX_APP_KEYS); the apps' backends relay their users' feedback and crashes.
