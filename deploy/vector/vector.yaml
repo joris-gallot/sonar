@@ -5,6 +5,15 @@ sources:
   docker:
     type: docker_logs
 
+  # Docker's config of every container, every minute: metrics only know containers by id, this names them.
+  docker_configs:
+    type: exec
+    mode: scheduled
+    scheduled:
+      exec_interval_secs: 60
+    # A doubled dollar sign escapes Vector's own variable interpolation (which also reads comments).
+    command: [sh, -c, 'for f in /host/docker-containers/*/config.v2.json; do cat "$$f"; echo; done']
+
   # Read from the host's /proc and /sys (PROCFS_ROOT / SYSFS_ROOT in the compose file).
   host:
     type: host_metrics
@@ -35,6 +44,27 @@ transforms:
     type: filter
     inputs: [docker]
     condition: '.label."sonar.ignore" != "true"'
+
+  # Running containers only, reduced to what naming needs (a config.v2.json is several KB).
+  containers:
+    type: remap
+    inputs: [docker_configs]
+    drop_on_abort: true
+    source: |
+      if is_empty(strip_whitespace(string!(.message))) { abort }
+      config = object!(parse_json!(.message))
+      if config.State.Running != true { abort }
+      labels = object(config.Config.Labels) ?? {}
+      . = {
+        "id": config.ID,
+        "name": config.Name,
+        "labels": compact({
+          "sonar.service": labels."sonar.service",
+          "com.docker.swarm.service.name": labels."com.docker.swarm.service.name",
+          "com.docker.compose.project": labels."com.docker.compose.project",
+          "com.docker.compose.service": labels."com.docker.compose.service"
+        })
+      }
 
 sinks:
   sonar:
@@ -79,3 +109,19 @@ sinks:
       type: disk
       max_size: 268435488
       when_full: drop_newest
+
+  sonar_containers:
+    type: http
+    inputs: [containers]
+    uri: '${SONAR_URL}/ingest/containers'
+    method: post
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    compression: gzip
+    auth:
+      strategy: bearer
+      token: '${SONAR_TOKEN}'
+    batch:
+      timeout_secs: 5

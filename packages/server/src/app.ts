@@ -13,6 +13,7 @@ import { auth } from './auth/index.ts'
 import { requireSession, requireSessionOrKey } from './auth/middleware.ts'
 import { hasAccount } from './auth/setup.ts'
 import { analyticsIngest } from './ingest/analytics.ts'
+import { containerIngest } from './ingest/containers.ts'
 import { inboxIngest } from './ingest/inbox.ts'
 import { logIngest } from './ingest/logs.ts'
 import { metricIngest } from './ingest/metrics.ts'
@@ -55,6 +56,7 @@ export const app = new Hono()
   // Bearer tokens, not sessions: Vector authenticates per host.
   .route('/ingest', logIngest)
   .route('/ingest', metricIngest)
+  .route('/ingest', containerIngest)
   // One key per app (INBOX_APP_KEYS); the apps' backends relay their users' feedback and crashes.
   .route('/ingest', inboxIngest)
   // Public website tracker (/script.js) and its ingest (/ingest/events), for the sites' visitors.

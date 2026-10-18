@@ -23,6 +23,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
+      # Containers' names and labels (config.v2.json), for the metrics.
+      - /var/lib/docker/containers:/host/docker-containers:ro
       - ./vector.yaml:/etc/vector/vector.yaml:ro
       - vector-data:/var/lib/vector
 

@@ -8,7 +8,6 @@ const vectorEventSchema = z.looseObject({
   message: z.string(),
   timestamp: z.string().optional(),
   container_name: z.string().optional(),
-  container_id: z.string().optional(),
   image: z.string().optional(),
   stream: z.string().optional(),
   label: z.record(z.string(), z.string()).optional(),
@@ -85,14 +84,14 @@ function parseJsonObject(line: string): Record<string, unknown> | undefined {
   }
 }
 
-function resolveService(event: z.infer<typeof vectorEventSchema>): string {
-  const labels = event.label ?? {}
+/** A container's service, from its labels then its name: logs and metrics both file containers under it. */
+export function resolveService(labels: Record<string, string>, containerName: string | undefined): string {
   const composeProject = labels['com.docker.compose.project']
   const composeService = labels['com.docker.compose.service']
   return labels['sonar.service']
     ?? labels['com.docker.swarm.service.name']
     ?? (composeProject && composeService ? `${composeProject}-${composeService}` : undefined)
-    ?? event.container_name?.replace(/^\//, '')
+    ?? containerName?.replace(/^\//, '')
     ?? 'unknown'
 }
 
@@ -102,15 +101,6 @@ function clampTimestamp(ts: Date, receivedAt: Date): Date | undefined {
   const earliest = Date.UTC(receivedAt.getUTCFullYear(), receivedAt.getUTCMonth(), receivedAt.getUTCDate()) - DAY_MS
   const latest = receivedAt.getTime() + MAX_FUTURE_MS
   return ts.getTime() >= earliest && ts.getTime() <= latest ? ts : undefined
-}
-
-/** The container a docker_logs event came from, with the service its logs are filed under. */
-export function containerOf(raw: unknown): { containerId: string, name: string, service: string } | undefined {
-  const parsed = vectorEventSchema.safeParse(raw)
-  const event = parsed.success ? parsed.data : undefined
-  if (!event?.container_id)
-    return undefined
-  return { containerId: event.container_id, name: event.container_name?.replace(/^\//, '') ?? event.container_id.slice(0, 12), service: stripNul(resolveService(event)) }
 }
 
 /** Returns null for events that are not valid docker_logs events or carry an empty line. */
@@ -155,7 +145,7 @@ export function normalizeVectorEvent(raw: unknown, host: string, receivedAt: Dat
   return {
     ts: clamped ?? receivedAt,
     host,
-    service: stripNul(resolveService(event)),
+    service: stripNul(resolveService(event.label ?? {}, event.container_name)),
     level,
     msg: msg.length > MAX_MSG_LENGTH ? `${msg.slice(0, MAX_MSG_LENGTH)}…` : msg,
     requestId,
@@ -164,15 +154,3 @@ export function normalizeVectorEvent(raw: unknown, host: string, receivedAt: Dat
 }
 
 /** Vector sends a JSON array or newline-delimited JSON depending on the sink framing. */
-export function parseBatch(body: string): unknown[] {
-  const trimmed = body.trim()
-  if (!trimmed)
-    return []
-  if (trimmed.startsWith('[')) {
-    const parsed: unknown = JSON.parse(trimmed)
-    if (!Array.isArray(parsed))
-      throw new SyntaxError('Expected a JSON array')
-    return parsed
-  }
-  return trimmed.split('\n').filter(line => line.trim()).map(line => JSON.parse(line) as unknown)
-}

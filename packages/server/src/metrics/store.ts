@@ -52,11 +52,13 @@ export async function deleteMetricsBefore(cutoff: Date): Promise<number> {
 
 export interface SeenContainer { host: string, containerId: string, name: string, service: string }
 
-/** Remembers which container id is which service, from the logs (metrics only carry ids). */
+/** Remembers which container id is which service (metrics only carry ids). */
 export async function recordContainers(containers: SeenContainer[], at: Date): Promise<void> {
-  if (!containers.length)
+  // One row per container: a batch can hold two of Vector's runs, and an upsert can't touch a row twice.
+  const unique = [...new Map(containers.map(c => [`${c.host} ${c.containerId}`, c])).values()]
+  if (!unique.length)
     return
-  await db.insert(dockerContainer).values(containers.map(c => ({ ...c, lastSeenAt: at }))).onConflictDoUpdate({
+  await db.insert(dockerContainer).values(unique.map(c => ({ ...c, lastSeenAt: at }))).onConflictDoUpdate({
     target: [dockerContainer.host, dockerContainer.containerId],
     set: { name: sql`excluded.name`, service: sql`excluded.service`, lastSeenAt: sql`excluded.last_seen_at` },
   })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeVectorEvent, parseBatch } from '../src/logs/normalize.ts'
+import { parseBatch } from '../src/ingest/vector.ts'
+import { normalizeVectorEvent } from '../src/logs/normalize.ts'
 import { LOG_LEVELS } from '../src/logs/store.ts'
 
 const receivedAt = new Date('2026-10-16T12:00:00Z')

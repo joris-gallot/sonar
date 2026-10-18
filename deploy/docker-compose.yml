@@ -39,7 +39,7 @@ services:
       - traefik.enable=true
       - traefik.docker.network=dokploy-network
       # Everything but log ingest, which only Vector calls, over Tailscale.
-      - traefik.http.routers.sonar.rule=Host(`${SONAR_DOMAIN:?}`) && !PathPrefix(`/ingest/logs`) && !PathPrefix(`/ingest/metrics`)
+      - traefik.http.routers.sonar.rule=Host(`${SONAR_DOMAIN:?}`) && !PathPrefix(`/ingest/logs`) && !PathPrefix(`/ingest/metrics`) && !PathPrefix(`/ingest/containers`)
       - traefik.http.routers.sonar.entrypoints=websecure
       - traefik.http.routers.sonar.tls.certResolver=letsencrypt
       - traefik.http.services.sonar.loadbalancer.server.port=3100

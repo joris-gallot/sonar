@@ -23,7 +23,7 @@ The image is built by GitHub Actions (`Deploy` workflow, run manually), pushed t
 3. In the GitHub repo, add the secrets `DOCKER_REGISTRY`, `DOCKER_REGISTRY_USERNAME`, `DOCKER_REGISTRY_PASSWORD`, `DOKPLOY_URL`, `DOKPLOY_API_KEY` and `DOKPLOY_COMPOSE_ID` (the compose service's id).
 4. Run the `Deploy` workflow, then open `https://<SONAR_DOMAIN>` and create the account. Sonar has a single account; signing up needs the setup code printed in the container logs (`No account yet: … with setup code …`).
 
-The UI goes through Dokploy's Traefik (labels in the compose file, not the Domains tab), with a Let's Encrypt certificate. Traefik doesn't route `/ingest/logs` and `/ingest/metrics`: Vector's ingest is reachable only on port 3100, bound to the Tailscale IP. Tailscale must be up when Docker starts the container; if it isn't, the restart policy retries until it is. Sign in through the domain: on `http://<TAILSCALE_IP>:3100` the browser drops the secure session cookie.
+The UI goes through Dokploy's Traefik (labels in the compose file, not the Domains tab), with a Let's Encrypt certificate. Traefik doesn't route `/ingest/logs`, `/ingest/metrics` and `/ingest/containers`: Vector's ingest is reachable only on port 3100, bound to the Tailscale IP. Tailscale must be up when Docker starts the container; if it isn't, the restart policy retries until it is. Sign in through the domain: on `http://<TAILSCALE_IP>:3100` the browser drops the secure session cookie.
 
 ## 2. Vector on each VPS (ops and apps)
 
@@ -37,7 +37,7 @@ Vector uses the host network: from a Docker bridge network, the host's own Tails
 
 Vector keeps undelivered batches in disk buffers (512 MB for logs, 256 MB for metrics), so what happens while sonar is down arrives once it is back.
 
-Metrics come from Vector's `host_metrics` source every 30 s: it reads the host's `/proc` and `/sys`, mounted read-only (`PROCFS_ROOT`, `SYSFS_ROOT`). Disk space is the root filesystem's; containers are found through their cgroups (`system.slice/docker-<id>.scope` or `docker/<id>`), and named from their logs.
+Metrics come from Vector's `host_metrics` source every 30 s: it reads the host's `/proc` and `/sys`, mounted read-only (`PROCFS_ROOT`, `SYSFS_ROOT`). Disk space is the root filesystem's; containers are found through their cgroups (`system.slice/docker-<id>.scope` or `docker/<id>`). Every minute Vector also reads the running containers' names and labels from Docker's `config.v2.json` files (`/var/lib/docker/containers`, mounted read-only), so sonar can name them.
 
 ## Container labels
 

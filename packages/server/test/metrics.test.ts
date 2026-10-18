@@ -6,7 +6,6 @@ import { bucketFor } from '../src/api/servers.ts'
 import { app } from '../src/app.ts'
 import { db } from '../src/db/index.ts'
 import { assembler, flushScrapes } from '../src/ingest/metrics.ts'
-import { logStore } from '../src/logs/index.ts'
 import { ScrapeAssembler, toRows, toScrape } from '../src/metrics/scrape.ts'
 import { compactBefore } from '../src/metrics/store.ts'
 import { sessionCookie } from './auth-helpers.ts'
@@ -88,11 +87,10 @@ describe('metric ingest and API', () => {
 
   beforeAll(async () => {
     cookie = await sessionCookie()
-    await logStore.ensurePartitions(new Date(Date.now() - DAY_MS), new Date(Date.now() + DAY_MS))
   })
 
   beforeEach(async () => {
-    await db.execute(sql`TRUNCATE host_metric, container_metric, docker_container, logs`)
+    await db.execute(sql`TRUNCATE host_metric, container_metric, docker_container`)
   })
 
   afterAll(async () => {
@@ -107,7 +105,7 @@ describe('metric ingest and API', () => {
     })
   }
 
-  it('stores scrapes per host, names containers from the logs and serves them', async () => {
+  it('stores scrapes per host, names containers from their Docker config and serves them', async () => {
     const now = Date.now()
     const t0 = new Date(now - 60_000)
     const t1 = new Date(now - 30_000)
@@ -116,11 +114,18 @@ describe('metric ingest and API', () => {
     expect((await post(scrape(t1, 60))).status).toBe(200)
     await flushScrapes(now + 20_000)
 
-    await app.request('/ingest/logs', {
+    // Vector's trimmed Docker configs, the same container listed by two runs in one batch, and a malformed one.
+    const named = await app.request('/ingest/containers', {
       method: 'POST',
-      headers: { 'authorization': 'Bearer test-token-apps', 'content-type': 'application/json' },
-      body: JSON.stringify([{ message: 'listening', timestamp: new Date().toISOString(), container_id: CONTAINER, container_name: '/kinora-backend-v435fe-backend-1', label: { 'sonar.service': 'kinora-backend' } }]),
+      headers: { 'authorization': 'Bearer test-token-apps', 'content-encoding': 'gzip' },
+      body: gzipSync([
+        { id: CONTAINER, name: '/kinora-backend-v435fe-backend-1', labels: { 'com.docker.compose.project': 'kinora-backend-v435fe', 'com.docker.compose.service': 'backend', 'sonar.service': 'kinora-backend' } },
+        { id: CONTAINER, name: '/kinora-backend-v435fe-backend-1', labels: { 'sonar.service': 'kinora-backend' } },
+        { id: 'not-an-id', name: '/x' },
+      ].map(e => JSON.stringify(e)).join('\n')),
     })
+    expect(await named.json()).toEqual({ accepted: 2, rejected: 1 })
+    expect((await app.request('/ingest/containers', { method: 'POST', body: '{}' })).status).toBe(401)
 
     const hosts = await (await app.request('/api/servers/hosts', { headers: { cookie } })).json() as any[]
     expect(hosts).toEqual([expect.objectContaining({ host: 'apps', cpu: 0.25, netRx: 1000, cores: 2 })])
