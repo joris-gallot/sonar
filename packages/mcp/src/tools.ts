@@ -384,4 +384,23 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
       })),
     })
   }))
+
+  server.registerTool('uptime_status', {
+    title: 'Uptime of the apps and sites',
+    description: 'Every uptime check (URLs sonar requests every minute or so, like the apps\' /healthcheck): its state (up, degraded, down, pending) and since when, the last answer (HTTP status, time, error, the services a healthcheck reported), uptime over 24 h and 30 days, and with a check name its outages of the last weeks and answer times of the last day.',
+    inputSchema: {
+      check: z.string().min(1).optional().describe('Check name or id: adds its latest outages and answer times.'),
+    },
+  }, input => guard(async () => {
+    const checks = await unwrap(api.uptime.checks.$get({ query: { tz: TIME_ZONE } }))
+    const summary = checks.map(({ days: _days, ...check }) => ({ ...check, url: `${baseUrl.replace(/\/$/, '')}/uptime/${check.id}`, target: check.url }))
+    if (!input.check)
+      return ok(summary)
+    const wanted = input.check.trim().toLowerCase()
+    const check = summary.find(c => String(c.id) === wanted || c.name.toLowerCase() === wanted)
+    if (!check)
+      return fail(`no check named ${input.check}. Checks: ${checks.map(c => c.name).join(', ') || 'none'}.`)
+    const detail = await unwrap(api.uptime.checks[':id'].$get({ param: { id: String(check.id) } }))
+    return ok({ ...check, incidents: detail.incidents, [`responsesPer${detail.bucketMinutes}Minutes`]: detail.responses })
+  }))
 }

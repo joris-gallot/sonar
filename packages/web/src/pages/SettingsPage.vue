@@ -5,6 +5,7 @@ import ApiKeysSection from '@/components/settings/ApiKeysSection.vue'
 import ErrorProjectsSection from '@/components/settings/ErrorProjectsSection.vue'
 import KaneoSection from '@/components/settings/KaneoSection.vue'
 import SitesSection from '@/components/settings/SitesSection.vue'
+import UptimeChecksSection from '@/components/settings/UptimeChecksSection.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -119,6 +120,8 @@ async function remove(): Promise<void> {
       <ErrorProjectsSection class="mt-12" />
 
       <SitesSection class="mt-12" />
+
+      <UptimeChecksSection class="mt-12" />
 
       <KaneoSection class="mt-12" />
 

@@ -15,6 +15,7 @@ The image is built by GitHub Actions (`Deploy` workflow, run manually), pushed t
    - `LOG_INGEST_TOKENS`: one `name:token` per VPS (`ops:…,apps:…`), tokens from `openssl rand -hex 32`. The name is the `host` shown in sonar.
    - `ERROR_RETENTION_DAYS`: days of error events kept (e.g. 90).
    - `TRAFFIC_RETENTION_DAYS`: days of website pageviews and events kept (e.g. 180).
+   - `UPTIME_RETENTION_DAYS`: days of uptime check results kept, at least 30 (e.g. 90).
    - `INBOX_APP_KEYS`: one `name:key` per app sending feedback and crash reports (`reviu:…,kinora:…`), keys from `openssl rand -hex 32`. The name is the app shown in the inbox.
    - `SONAR_DOMAIN`: the UI's public domain, with a DNS record pointing at the ops VPS.
    - `TAILSCALE_IP`: output of `tailscale ip -4` on the ops VPS.

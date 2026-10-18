@@ -9,6 +9,7 @@ import { env } from './lib/env.ts'
 import { logger } from './lib/logger.ts'
 import { logStore } from './logs/index.ts'
 import { runLogMaintenance, scheduleLogMaintenance } from './logs/maintenance.ts'
+import { scheduleUptime } from './uptime/scheduler.ts'
 
 function start(): void {
   const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
@@ -35,6 +36,7 @@ runLogMaintenance(logStore, new Date(), env.LOG_RETENTION_DAYS)
     scheduleLogMaintenance(logStore, env.LOG_RETENTION_DAYS)
     scheduleErrorRetention(env.ERROR_RETENTION_DAYS)
     scheduleTrafficRetention(env.TRAFFIC_RETENTION_DAYS)
+    scheduleUptime(env.UPTIME_RETENTION_DAYS)
     return startAlerts()
   })
   .then(() => {

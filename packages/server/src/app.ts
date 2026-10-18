@@ -7,6 +7,7 @@ import { errorsApi } from './api/errors.ts'
 import { inboxApi } from './api/inbox.ts'
 import { logsApi } from './api/logs.ts'
 import { settingsApi } from './api/settings.ts'
+import { uptimeApi } from './api/uptime.ts'
 import { auth } from './auth/index.ts'
 import { requireSession, requireSessionOrKey } from './auth/middleware.ts'
 import { hasAccount } from './auth/setup.ts'
@@ -69,12 +70,14 @@ export const app = new Hono()
   // Agents may triage issues (change their status), not manage projects.
   .use('/api/errors/*', requireSessionOrKey(c => c.req.method === 'PATCH' && c.req.path.startsWith('/api/errors/issues/')))
   .use('/api/traffic/*', requireSessionOrKey())
+  .use('/api/uptime/*', requireSessionOrKey())
   .use('/api/settings/*', requireSession)
   .route('/api/logs', logsApi)
   .route('/api/alerts', alertsApi)
   .route('/api/inbox', inboxApi)
   .route('/api/errors', errorsApi)
   .route('/api/traffic', analyticsApi)
+  .route('/api/uptime', uptimeApi)
   .route('/api/settings', settingsApi)
 
 export type AppType = typeof app

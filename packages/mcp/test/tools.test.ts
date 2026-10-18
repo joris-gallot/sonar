@@ -174,7 +174,7 @@ describe('error tools', () => {
   })
 })
 
-describe('traffic tools', () => {
+describe('traffic and uptime tools', () => {
   const SITE = { id: '910fe634-7e37-486a-80d4-831bbecbf3da', name: 'kinora.dev', domains: ['kinora.dev'], createdAt: '2026-10-18T10:00:00.000Z' }
   const summary = { visitors: 12, visits: 15, pageviews: 40, events: 6, bounceRate: 0.4, visitDuration: 75 }
 
@@ -238,6 +238,22 @@ describe('traffic tools', () => {
     const detail = JSON.parse((await call('list_events', { site: 'kinora.dev', event: 'pricing-pro' })).text)
     expect(requests.at(-1)!.url.searchParams.get('property')).toBe('plan')
     expect(detail.properties).toEqual([{ name: 'plan', sentWith: 3, values: [{ value: 'pro', count: 3, visitors: 2 }] }])
+  })
+
+  it('sums up the uptime checks, and details one with its outages', async () => {
+    const check = { id: 4, name: 'reviu-backend', url: 'https://api.reviu.dev/healthcheck', intervalSeconds: 60, timeoutSeconds: 10, status: 'down', statusSince: '2026-10-18T12:00:00.000Z', lastCheckedAt: '2026-10-18T12:05:00.000Z', last: { status: 'down', responseMs: 30, httpStatus: 503, error: 'HTTP 503: db error', services: { db: 'error' } }, uptime24h: 0.99, uptime30d: 0.999, avgResponseMs: 80, days: [{ day: '2026-10-18', total: 300, down: 5, degraded: 0 }] }
+    const call = await connectRouted(url => url.pathname.endsWith('/checks')
+      ? [check]
+      : { bucketMinutes: 15, responses: [{ start: '2026-10-18T12:00:00.000Z', avgMs: 80, total: 15, worst: 'down' }], incidents: [{ id: 1, checkId: 4, status: 'down', startedAt: '2026-10-18T12:00:00.000Z', endedAt: null, error: 'HTTP 503: db error' }] })
+
+    const list = JSON.parse((await call('uptime_status', {})).text)
+    expect(list).toEqual([expect.objectContaining({ name: 'reviu-backend', status: 'down', target: check.url, url: `${BASE_URL}/uptime/4` })])
+    expect(list[0].days).toBeUndefined()
+
+    const detail = JSON.parse((await call('uptime_status', { check: 'Reviu-Backend' })).text)
+    expect(requests.at(-1)!.url.pathname).toBe('/api/uptime/checks/4')
+    expect(detail.incidents[0]).toMatchObject({ status: 'down', endedAt: null })
+    expect(detail.responsesPer15Minutes).toHaveLength(1)
   })
 })
 

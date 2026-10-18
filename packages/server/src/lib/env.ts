@@ -44,6 +44,8 @@ const envSchema = z.object({
   ERROR_RETENTION_DAYS: z.coerce.number().int().min(1),
   // Days of website pageviews and events kept.
   TRAFFIC_RETENTION_DAYS: z.coerce.number().int().min(1),
+  // Days of uptime check results kept. At least 30: the uptime bars cover 30 days.
+  UPTIME_RETENTION_DAYS: z.coerce.number().int().min(30),
   // `name:token` pairs, comma-separated (e.g. `ops:abc,apps:def`). The name becomes the log `host`.
   LOG_INGEST_TOKENS: namedTokens('LOG_INGEST_TOKENS'),
   // Same format, one per app sending feedback and crash reports (e.g. `reviu:abc,kinora:def`). Unset: no app can.

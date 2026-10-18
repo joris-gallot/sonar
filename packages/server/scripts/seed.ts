@@ -1,15 +1,17 @@
 import type { LogInput } from '../src/logs/store.ts'
 import { randomUUID } from 'node:crypto'
 import process from 'node:process'
+import { eq } from 'drizzle-orm'
 import { createSite, recordWebEvent } from '../src/analytics/store.ts'
 import { auth } from '../src/auth/index.ts'
 import { hasAccount, prepareSetup, SETUP_CODE_HEADER } from '../src/auth/setup.ts'
 import { db } from '../src/db/index.ts'
-import { inboxItem, site } from '../src/db/schemas/index.ts'
+import { inboxItem, site, uptimeCheck, uptimeIncident, uptimeResult } from '../src/db/schemas/index.ts'
 import { recordCrash, recordFeedback } from '../src/inbox/store.ts'
 import { logger } from '../src/lib/logger.ts'
 import { logStore } from '../src/logs/index.ts'
 import { LOG_LEVELS } from '../src/logs/store.ts'
+import { createCheck } from '../src/uptime/store.ts'
 
 // Fills the dev database with a day of realistic logs to work on the UI, plus the dev account.
 const HOURS = 24
@@ -120,10 +122,68 @@ async function seedAnalytics(): Promise<void> {
   logger.info(`inserted ${events} website events`)
 }
 
+const UPTIME_STEP_MS = 5 * 60 * 1000
+
+/**
+ * A month of uptime results on three checks pointing at local URLs, so the dev server's live checks agree
+ * with the seeded states (sonar and the web dev server up, a dead URL down) and notify nothing.
+ */
+async function seedUptime(): Promise<void> {
+  if ((await db.select({ id: uptimeCheck.id }).from(uptimeCheck).limit(1)).length) {
+    logger.info('an uptime check already exists, skipping the uptime examples')
+    return
+  }
+  const now = Date.now()
+  const checks = [
+    { name: 'sonar', url: 'http://localhost:3100/health', services: null },
+    { name: 'reviu.dev', url: 'http://localhost:5175/', services: null },
+    // Down for the last 20 minutes, after a 25-minute outage 9 days ago and a degraded hour 3 days ago.
+    { name: 'reviu-backend', url: 'http://localhost:3999/healthcheck', services: { db: 'ok', redis: 'ok' } },
+  ]
+  const outages = [
+    { from: now - 20 * 60_000, to: undefined, status: 'down' as const, error: 'ECONNREFUSED' },
+    { from: now - 9 * DAY_MS, to: now - 9 * DAY_MS + 25 * 60_000, status: 'down' as const, error: 'HTTP 503: db error' },
+    { from: now - 3 * DAY_MS, to: now - 3 * DAY_MS + 60 * 60_000, status: 'degraded' as const, error: 'redis degraded' },
+  ]
+  let results = 0
+  for (const { name, url, services } of checks) {
+    const check = await createCheck({ name, url, intervalSeconds: 60, timeoutSeconds: 10 })
+    const own = name === 'reviu-backend' ? outages : []
+    const rows: (typeof uptimeResult.$inferInsert)[] = []
+    for (let t = now - 30 * DAY_MS; t <= now; t += UPTIME_STEP_MS) {
+      const outage = own.find(o => t >= o.from && t < (o.to ?? Infinity))
+      // A lone failed request now and then: counted in the uptime, too short to be an incident.
+      const blip = !outage && Math.random() < 0.0005
+      const status = outage?.status ?? (blip ? 'down' : 'up')
+      const morning = new Date(t).getHours() >= 8 && new Date(t).getHours() <= 11
+      rows.push({
+        checkId: check.id,
+        ts: new Date(t),
+        status,
+        responseMs: status === 'down' ? null : Math.round(60 + Math.random() * 90 + (morning ? 80 : 0)),
+        httpStatus: outage?.error.startsWith('HTTP 503') ? 503 : status === 'down' ? null : 200,
+        error: outage?.error ?? (blip ? 'no answer within 10 s' : null),
+        services: services && status !== 'down' ? { ...services, ...(outage && { redis: 'degraded' }) } : outage?.error.startsWith('HTTP 503') ? { db: 'error' } : null,
+      })
+    }
+    for (let i = 0; i < rows.length; i += 1000)
+      await db.insert(uptimeResult).values(rows.slice(i, i + 1000))
+    results += rows.length
+    for (const o of own)
+      await db.insert(uptimeIncident).values({ checkId: check.id, status: o.status, startedAt: new Date(o.from), endedAt: o.to ? new Date(o.to) : null, error: o.error })
+    const current = own.find(o => !o.to)
+    const since = new Date(current?.from ?? own.find(o => o.to)?.to ?? now - 30 * DAY_MS)
+    const status = current?.status ?? 'up'
+    await db.update(uptimeCheck).set({ status, statusSince: since, streakStatus: status, streak: 2, streakSince: since, lastCheckedAt: new Date(now) }).where(eq(uptimeCheck.id, check.id))
+  }
+  logger.info(`inserted ${results} uptime results`)
+}
+
 async function seed(): Promise<void> {
   await seedAccount()
   await seedInbox()
   await seedAnalytics()
+  await seedUptime()
   const now = Date.now()
   await logStore.ensurePartitions(new Date(now - DAY_MS), new Date(now))
 
