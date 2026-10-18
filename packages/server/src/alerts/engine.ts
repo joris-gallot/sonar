@@ -1,9 +1,11 @@
 import type { alertEvent, alertRule, AlertSample } from '../db/schemas/index.ts'
 import type { LiveFilters } from '../logs/live.ts'
 import type { LogEntry, LogFilters } from '../logs/store.ts'
+import type { HostWindow } from '../metrics/store.ts'
 import type { SendResult } from './telegram.ts'
 import { matchesFilters } from '../logs/live.ts'
 import { explorerUrl, matchingLogs, recoveryMessage, silenceMessage, thresholdMessage } from './messages.ts'
+import { metricMessage, metricRecoveryMessage, metricRecoverySummary, metricSummary, readMetric } from './metrics.ts'
 
 export type AlertRule = typeof alertRule.$inferSelect
 export type NewAlertEvent = Omit<typeof alertEvent.$inferInsert, 'id'>
@@ -11,6 +13,9 @@ export type NewAlertEvent = Omit<typeof alertEvent.$inferInsert, 'id'>
 export interface AlertEngineDeps {
   loadRules: () => Promise<AlertRule[]>
   countLogs: (filters: LogFilters) => Promise<number>
+  // Every host's last scrape, and each host's last `minutes` of metrics.
+  hostsLastSeen: () => Promise<{ host: string, ts: Date }[]>
+  hostWindows: (minutes: number) => Promise<HostWindow[]>
   notify: (html: string) => Promise<SendResult>
   recordEvent: (event: NewAlertEvent) => Promise<void>
   markFired: (ruleId: string, at: Date) => Promise<void>
@@ -46,6 +51,9 @@ export function createAlertEngine(deps: AlertEngineDeps) {
   const silenced = new Set<string>()
   // Rules with a notification in flight, so a burst doesn't fire twice.
   const firing = new Set<string>()
+  // Metric rules: the (rule, host) pairs in alert, and when each last fired (the cooldown is per host).
+  const metricAlerts = new Set<string>()
+  const metricFiredAt = new Map<string, number>()
 
   async function deliver(rule: AlertRule, kind: NewAlertEvent['kind'], summary: string, html: string, sample?: AlertSample): Promise<void> {
     const result = await deps.notify(html)
@@ -117,6 +125,12 @@ export function createAlertEngine(deps: AlertEngineDeps) {
         if (!ids.has(id))
           silenced.delete(id)
       }
+      for (const key of [...metricAlerts, ...metricFiredAt.keys()]) {
+        if (!ids.has(key.split(' ')[0]!)) {
+          metricAlerts.delete(key)
+          metricFiredAt.delete(key)
+        }
+      }
       const at = now()
       for (const rule of loaded) {
         if (rule.kind === 'silence' && !lastSeen.has(rule.id))
@@ -158,6 +172,47 @@ export function createAlertEngine(deps: AlertEngineDeps) {
         await deliver(rule, 'silence', `No logs from ${service(rule)} for ${rule.windowMinutes} min`, silenceMessage({ ruleName: rule.name, service: service(rule), windowMinutes: rule.windowMinutes, url }))
         rule.lastFiredAt = new Date(at)
         await deps.markFired(rule.id, new Date(at))
+      }
+    },
+
+    /**
+     * Fires metric rules per host, once per episode: a host stays in alert until it recovers, which sends a message too.
+     * Called on a timer.
+     */
+    async checkMetrics(): Promise<void> {
+      const metricRules = rules.filter(r => r.enabled && r.kind === 'metric' && r.metric)
+      if (!metricRules.length)
+        return
+      const at = now()
+      const lastSeen = await deps.hostsLastSeen()
+      const windows = new Map<number, Map<string, HostWindow>>()
+      for (const minutes of new Set(metricRules.map(r => r.windowMinutes)))
+        windows.set(minutes, new Map((await deps.hostWindows(minutes)).map(w => [w.host, w])))
+
+      for (const rule of metricRules) {
+        const metric = rule.metric!
+        const hosts = lastSeen.filter(h => !rule.filters.hosts?.length || rule.filters.hosts.includes(h.host))
+        for (const { host, ts } of hosts) {
+          const reading = readMetric(metric, rule.threshold, rule.windowMinutes, windows.get(rule.windowMinutes)?.get(host), ts, at)
+          if (!reading)
+            continue
+          const key = `${rule.id} ${host}`
+          if (metricAlerts.has(key)) {
+            if (reading.recovered) {
+              metricAlerts.delete(key)
+              await deliver(rule, 'recovery', metricRecoverySummary(metric, host, reading.value), metricRecoveryMessage({ ruleName: rule.name, metric, host, value: reading.value }))
+            }
+            continue
+          }
+          const last = metricFiredAt.get(key)
+          if (!reading.firing || (last !== undefined && at - last < rule.cooldownMinutes * MINUTE_MS))
+            continue
+          metricAlerts.add(key)
+          metricFiredAt.set(key, at)
+          await deliver(rule, 'metric', metricSummary(metric, host, reading.value, rule.windowMinutes), metricMessage({ ruleName: rule.name, metric, host, value: reading.value, thresholdPercent: rule.threshold, windowMinutes: rule.windowMinutes, baseUrl: deps.baseUrl }))
+          rule.lastFiredAt = new Date(at)
+          await deps.markFired(rule.id, new Date(at))
+        }
       }
     },
   }

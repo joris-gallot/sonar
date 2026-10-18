@@ -10,8 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useRecentFacets, useSaveRule } from '@/composables/useAlerts'
+import { useHosts } from '@/composables/useServers'
 import { LEVELS } from '@/lib/levels'
-import { describeRule, emptyRule } from '@/lib/rules'
+import { describeRule, emptyRule, metricRuleDefaults } from '@/lib/rules'
 
 const props = defineProps<{
   // Edits this rule; otherwise creates one, starting from `initial`.
@@ -30,6 +31,8 @@ const LEVEL_OPTIONS = [{ value: 'any', label: 'Any level' }, ...LEVELS.filter(l 
 const draft = ref<AlertRuleInput>(emptyRule())
 const error = ref('')
 const facets = useRecentFacets()
+const servers = useHosts()
+const hostOptions = computed(() => (servers.data.value ?? []).map(h => h.host))
 const save = useSaveRule()
 
 watch(open, (isOpen) => {
@@ -41,6 +44,7 @@ watch(open, (isOpen) => {
     name: base.name,
     enabled: base.enabled,
     kind: base.kind,
+    metric: base.metric ?? null,
     filters: { ...base.filters },
     threshold: base.threshold,
     windowMinutes: base.windowMinutes,
@@ -81,10 +85,33 @@ const kind = computed({
   set: (value) => {
     if (!value)
       return
+    const from = draft.value.kind
     draft.value.kind = value
+    if (value === 'metric') {
+      Object.assign(draft.value, metricRuleDefaults())
+      return
+    }
+    // Back to a log rule: its counting defaults, not the server alert's percentages.
+    if (from === 'metric')
+      Object.assign(draft.value, { ...emptyRule(), name: draft.value.name, enabled: draft.value.enabled, kind: value })
+    draft.value.metric = null
     // A silence rule watches one service, whatever else the threshold version filtered on.
     if (value === 'silence')
       draft.value.filters = { services: draft.value.filters.services?.slice(0, 1) }
+  },
+})
+
+const METRIC_OPTIONS = [
+  { value: 'disk', label: 'Disk space' },
+  { value: 'memory', label: 'Memory' },
+  { value: 'cpu', label: 'CPU' },
+  { value: 'silent', label: 'No metrics' },
+] as const
+
+const metric = computed({
+  get: () => draft.value.metric ?? 'disk',
+  set: (value) => {
+    draft.value.metric = value
   },
 })
 
@@ -125,9 +152,51 @@ async function submit(): Promise<void> {
           <ToggleGroupItem value="silence" class="flex-1">
             No logs
           </ToggleGroupItem>
+          <ToggleGroupItem value="metric" class="flex-1">
+            Server
+          </ToggleGroupItem>
         </ToggleGroup>
 
-        <template v-if="draft.kind === 'threshold'">
+        <template v-if="draft.kind === 'metric'">
+          <div class="grid gap-2">
+            <Label>What to watch</Label>
+            <div class="flex flex-wrap gap-2">
+              <Select v-model="metric">
+                <SelectTrigger size="sm" class="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="option in METRIC_OPTIONS" :key="option.value" :value="option.value">
+                    {{ option.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <FacetSelect v-model="hosts" label="servers" :options="hostOptions" :loading="servers.isPending.value" empty-text="No server has sent metrics yet." />
+            </div>
+            <p class="text-xs text-muted-foreground">
+              No server picked: every server, each alerting on its own.
+            </p>
+          </div>
+          <div v-if="draft.metric === 'silent'" class="flex flex-wrap items-center gap-2 text-sm">
+            Alert when a server sends no metrics for
+            <Input v-model.number="draft.windowMinutes" type="number" min="1" max="1440" class="h-8 w-20" aria-label="Minutes without metrics" />
+            min. You'll also get a message when it's back.
+          </div>
+          <div v-else class="flex flex-wrap items-center gap-2 text-sm">
+            Alert when {{ draft.metric === 'cpu' ? 'CPU averages' : `${draft.metric === 'memory' ? 'memory' : 'disk'} stays` }} above
+            <Input v-model.number="draft.threshold" type="number" min="1" max="100" class="h-8 w-20" aria-label="Threshold in percent" />
+            % for
+            <Input v-model.number="draft.windowMinutes" type="number" min="1" max="1440" class="h-8 w-20" aria-label="Minutes" />
+            min. You'll also get a message when it's back under.
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-sm">
+            Then wait
+            <Input v-model.number="draft.cooldownMinutes" type="number" min="0" max="1440" class="h-8 w-20" aria-label="Cooldown in minutes" />
+            min before alerting again for the same server.
+          </div>
+        </template>
+
+        <template v-else-if="draft.kind === 'threshold'">
           <div class="grid gap-2">
             <Label>Logs to count</Label>
             <div class="flex flex-wrap gap-2">

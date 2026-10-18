@@ -57,6 +57,16 @@ describe('alert rules API', () => {
     expect(res.status).toBe(400)
   })
 
+  it('takes server alerts with one metric and a percentage', async () => {
+    const disk = { ...thresholdRule, name: 'Disk', kind: 'metric' as const, metric: 'disk' as const, filters: { hosts: ['apps'] }, threshold: 85 }
+    const created = await ok(client.alerts.rules.$post({ json: disk }))
+    expect(created).toMatchObject({ kind: 'metric', metric: 'disk', threshold: 85 })
+    expect((await client.alerts.rules.$post({ json: { ...disk, threshold: 120 } })).status).toBe(400)
+    expect((await client.alerts.rules.$post({ json: { ...disk, metric: null } })).status).toBe(400)
+    // A log rule never keeps a metric.
+    expect((await client.alerts.rules.$post({ json: { ...thresholdRule, metric: 'cpu' } })).status).toBe(400)
+  })
+
   it('lists the alert history', async () => {
     await db.execute(sql`INSERT INTO alert_event (rule_name, kind, summary, delivered, error) VALUES ('Old rule', 'threshold', '3 logs', false, 'Telegram is not configured')`)
     const events = await ok(client.alerts.events.$get({ query: {} }))

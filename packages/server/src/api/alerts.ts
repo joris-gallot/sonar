@@ -17,7 +17,8 @@ const filtersSchema = z.object({
 const ruleSchema = z.object({
   name: z.string().trim().min(1).max(100),
   enabled: z.boolean(),
-  kind: z.enum(['threshold', 'silence']),
+  kind: z.enum(['threshold', 'silence', 'metric']),
+  metric: z.enum(['cpu', 'memory', 'disk', 'silent']).nullish(),
   filters: filtersSchema,
   threshold: z.number().int().min(1).max(100_000),
   windowMinutes: z.number().int().min(1).max(1440),
@@ -25,7 +26,13 @@ const ruleSchema = z.object({
 }).refine(rule => rule.kind !== 'silence' || rule.filters.services?.length === 1, {
   message: 'A silence rule watches exactly one service',
   path: ['filters', 'services'],
-})
+}).refine(rule => (rule.kind === 'metric') === !!rule.metric, {
+  message: 'A server alert watches one metric, and only server alerts do',
+  path: ['metric'],
+}).refine(rule => rule.kind !== 'metric' || rule.metric === 'silent' || rule.threshold <= 100, {
+  message: 'The threshold is a percentage, at most 100',
+  path: ['threshold'],
+}).transform(rule => ({ ...rule, metric: rule.kind === 'metric' ? rule.metric! : null }))
 
 export const alertsApi = new Hono()
   .get('/rules', async c => c.json(await db.select().from(alertRule).orderBy(alertRule.createdAt), 200))

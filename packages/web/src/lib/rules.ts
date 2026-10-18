@@ -4,6 +4,8 @@ import { LEVELS } from '@/lib/levels'
 /** One-sentence description of what a rule watches, as shown in the rules list. */
 export function describeRule(rule: AlertRule | AlertRuleInput): string {
   const { filters } = rule
+  if (rule.kind === 'metric')
+    return describeMetricRule(rule)
   if (rule.kind === 'silence')
     return `No logs from ${filters.services?.[0] ?? '?'} for ${rule.windowMinutes} min`
 
@@ -19,11 +21,27 @@ export function describeRule(rule: AlertRule | AlertRuleInput): string {
   return parts.join(', ')
 }
 
+const METRIC_LABELS = { cpu: 'CPU', memory: 'Memory', disk: 'Disk' } as const
+
+function describeMetricRule(rule: AlertRule | AlertRuleInput): string {
+  const where = rule.filters.hosts?.length ? rule.filters.hosts.join(', ') : 'any server'
+  if (rule.metric === 'silent' || !rule.metric)
+    return `No metrics from ${where} for ${rule.windowMinutes} min`
+  const verb = rule.metric === 'cpu' ? 'averages' : 'stays'
+  return `${METRIC_LABELS[rule.metric]} ${verb} above ${rule.threshold}% for ${rule.windowMinutes} min on ${where}`
+}
+
+/** A server alert's starting point when the dialog switches to it. */
+export function metricRuleDefaults(): Pick<AlertRuleInput, 'metric' | 'filters' | 'threshold' | 'windowMinutes' | 'cooldownMinutes'> {
+  return { metric: 'disk', filters: {}, threshold: 85, windowMinutes: 10, cooldownMinutes: 60 }
+}
+
 export function emptyRule(): AlertRuleInput {
   return {
     name: '',
     enabled: true,
     kind: 'threshold',
+    metric: null,
     filters: { minLevel: 50 },
     threshold: 1,
     windowMinutes: 5,

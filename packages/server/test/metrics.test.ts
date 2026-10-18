@@ -7,7 +7,7 @@ import { app } from '../src/app.ts'
 import { db } from '../src/db/index.ts'
 import { assembler, flushScrapes } from '../src/ingest/metrics.ts'
 import { ScrapeAssembler, toRows, toScrape } from '../src/metrics/scrape.ts'
-import { compactBefore } from '../src/metrics/store.ts'
+import { compactBefore, hostWindows } from '../src/metrics/store.ts'
 import { sessionCookie } from './auth-helpers.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -136,6 +136,16 @@ describe('metric ingest and API', () => {
     expect(detail.series.length).toBe(2)
     expect(detail.containers).toEqual([expect.objectContaining({ containerId: CONTAINER, name: 'kinora-backend-v435fe-backend-1', service: 'kinora-backend', cpu: 0.25, memory: 256e6 })])
     expect(detail.containers[0].history.length).toBe(2)
+  })
+
+  it('sums up each host\'s recent window for the alerts', async () => {
+    const now = Date.now()
+    for (let i = 0; i <= 4; i++)
+      assembler.add('web', scrape(new Date(now - (4 - i) * 30_000), 30 * (i + 1)))
+    await flushScrapes(now + 20_000)
+    const [apps] = await hostWindows(5, new Date(now))
+    expect(apps).toMatchObject({ host: 'web', cpuAvg: 0.25, memoryMin: 0.25, diskMin: 0.25 })
+    expect(apps!.lastTs.getTime() - apps!.firstTs.getTime()).toBe(120_000)
   })
 
   it('compacts raw scrapes into 5-minute averages', async () => {

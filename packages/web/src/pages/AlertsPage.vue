@@ -32,8 +32,8 @@ function edit(rule: AlertRule): void {
 }
 
 function toggle(rule: AlertRule, enabled: boolean): void {
-  const { name, kind, filters, threshold, windowMinutes, cooldownMinutes } = rule
-  saveRule.mutate({ id: rule.id, input: { name, kind, filters, threshold, windowMinutes, cooldownMinutes, enabled } })
+  const { name, kind, metric, filters, threshold, windowMinutes, cooldownMinutes } = rule
+  saveRule.mutate({ id: rule.id, input: { name, kind, metric, filters, threshold, windowMinutes, cooldownMinutes, enabled } })
 }
 
 function remove(rule: AlertRule): void {
@@ -42,7 +42,7 @@ function remove(rule: AlertRule): void {
     deleteRule.mutate(rule.id)
 }
 
-const EVENT_MARK = { threshold: 'bg-level-error', silence: 'bg-level-warn', recovery: 'bg-sonar' } as const
+const EVENT_MARK = { threshold: 'bg-level-error', silence: 'bg-level-warn', metric: 'bg-level-error', recovery: 'bg-sonar' } as const
 </script>
 
 <template>
@@ -75,7 +75,7 @@ const EVENT_MARK = { threshold: 'bg-level-error', silence: 'bg-level-warn', reco
         </p>
         <div v-else-if="!rules.data.value?.length" class="mt-4 text-sm">
           <p class="text-muted-foreground">
-            No alerts yet. Create one here, or from the logs: filter what matters, then use the bell next to Live.
+            No alerts yet. Create one here, on logs or on the servers' metrics, or from the logs: filter what matters, then use the bell next to Live.
           </p>
         </div>
         <ul v-else class="mt-4 divide-y border-y">

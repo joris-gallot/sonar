@@ -85,6 +85,28 @@ export async function latestContainers(host: string, withinMs: number, now = new
 const avg = (column: unknown) => sql<number | null>`avg(${column})`.mapWith(v => v === null ? null : Number(v))
 const maxOf = (column: unknown) => sql<number | null>`max(${column})`.mapWith(v => v === null ? null : Number(v))
 
+export interface HostWindow {
+  host: string
+  firstTs: Date
+  lastTs: Date
+  cpuAvg: number | null
+  memoryMin: number | null
+  diskMin: number | null
+}
+
+/** Each host's last `minutes`: mean CPU, and memory and disk at their lowest (what held over the whole window). */
+export async function hostWindows(minutes: number, now = new Date()): Promise<HostWindow[]> {
+  const rows = await db.select({
+    host: hostMetric.host,
+    firstTs: sql<Date>`min(${hostMetric.ts})`.mapWith(v => new Date(v)),
+    lastTs: sql<Date>`max(${hostMetric.ts})`.mapWith(v => new Date(v)),
+    cpuAvg: avg(hostMetric.cpu),
+    memoryMin: sql<number | null>`min(${hostMetric.memoryUsed} / nullif(${hostMetric.memoryTotal}, 0))`.mapWith(v => v === null ? null : Number(v)),
+    diskMin: sql<number | null>`min(${hostMetric.diskUsed} / nullif(${hostMetric.diskTotal}, 0))`.mapWith(v => v === null ? null : Number(v)),
+  }).from(hostMetric).where(gte(hostMetric.ts, new Date(now.getTime() - minutes * 60_000))).groupBy(hostMetric.host)
+  return rows
+}
+
 /** A host's metrics over a range, averaged into buckets of `bucketSeconds`. */
 export async function hostSeries(host: string, from: Date, to: Date, bucketSeconds: number) {
   const bucket = sql<Date>`date_bin(make_interval(secs => ${bucketSeconds}), ${hostMetric.ts}, timestamptz '2000-01-01')`
