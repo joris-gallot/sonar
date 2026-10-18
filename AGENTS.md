@@ -40,7 +40,7 @@ pnpm workspace monorepo. Node 26, ESM-only, TypeScript strict, ESLint via `@antf
   - Log filters live in the URL query (`useLogFilters`), so every view can be bookmarked. Relative ranges are pinned when filters change or on refresh (`useLogData`).
   - Design: IBM Plex Sans for the UI, IBM Plex Mono for log data only. `--sonar` is the accent; `--level-*` tokens color warn/error/fatal, while info/debug/trace stay neutral so problems stand out. The volume histogram (`EchoStrip`) is the signature element: severe levels at the bottom of each bar, click to zoom. Use the frontend-design skill for new screens.
 
-- `packages/mcp`: stdio MCP server for coding agents (`SONAR_URL` + `SONAR_TOKEN`, an API key), calling `/api/logs` through the same typed Hono client. Run from source like the server; setup in its README. When a feature adds data agents would debug with (inbox, errors), add its tools here, and let API keys read its routes.
+- `packages/mcp`: stdio MCP server for coding agents (`SONAR_URL` + `SONAR_TOKEN`, an API key), calling the API through the same typed Hono client. Run from source like the server; setup in its README. Tools cover logs, the inbox, errors and traffic (`list_sites`, `traffic_overview`, `list_events`; day buckets in the agent machine's time zone). When a feature adds data agents would debug with, add its tools here, and let API keys read its routes.
 
 Add a `shared` package only when server and web actually share code.
 

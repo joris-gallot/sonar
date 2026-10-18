@@ -10,6 +10,8 @@ const MAX_REQUEST_LOGS = 500
 const MAX_INBOX_ITEMS = 100
 const MAX_ISSUES = 100
 const MAX_REQUEST_LOGS_IN_ISSUE = 100
+const TOP_VALUES = 10
+const TRAFFIC_DIMENSIONS = ['path', 'referrer', 'country', 'browser', 'os', 'device'] as const
 // Logs of the failing request: it ran shortly before the error was received.
 const REQUEST_WINDOW_MS = 15 * 60_000
 // A crash report can carry 40 KB of backtrace and 70 KB of logs.
@@ -39,6 +41,23 @@ async function guard(fn: () => Promise<ReturnType<typeof ok>>) {
   catch (err) {
     return fail(err instanceof Error ? err.message : String(err))
   }
+}
+
+// Day buckets follow the agent's machine, like the UI follows the viewer's browser.
+const TIME_ZONE = new Intl.DateTimeFormat().resolvedOptions().timeZone
+
+async function findSite(api: SonarClient, site: string) {
+  const sites = await unwrap(api.traffic.sites.$get())
+  const wanted = site.trim().toLowerCase()
+  const match = sites.find(s => s.id === wanted || s.name.toLowerCase() === wanted)
+  if (!match)
+    throw new Error(`no website named ${site}. Websites: ${sites.map(s => s.name).join(', ') || 'none'}.`)
+  return match
+}
+
+function trafficUrl(baseUrl: string, siteId: string, tab?: 'events') {
+  const params = new URLSearchParams({ site: siteId, ...(tab && { tab }) })
+  return `${baseUrl.replace(/\/$/, '')}/traffic?${params}`
 }
 
 function rangeInput(defaultSince: string) {
@@ -297,5 +316,72 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
   }, input => guard(async () => {
     const issue = await unwrap(api.errors.issues[':id'].$patch({ param: { id: String(input.id) }, json: { status: input.status } }))
     return ok({ id: issue.id, status: issue.status, title: issue.title })
+  }))
+
+  server.registerTool('list_sites', {
+    title: 'List websites',
+    description: 'Websites whose visitors and events sonar counts (pageviews from its tracker script, custom events, and apps posting events themselves). Start here to find the site names.',
+    inputSchema: {},
+  }, () => guard(async () => {
+    const sites = await unwrap(api.traffic.sites.$get())
+    return ok(sites.map(site => ({ name: site.name, id: site.id, domains: site.domains.length ? site.domains : 'any', url: trafficUrl(baseUrl, site.id) })))
+  }))
+
+  const siteInput = z.string().min(1).describe('Website name or id, from list_sites.')
+
+  server.registerTool('traffic_overview', {
+    title: 'Traffic overview of a website',
+    description: 'Visitors, visits, pageviews, events, bounce rate and average visit duration of a website over a range, compared with the period just before, with pageviews per hour or day and the top pages, referrers, countries, browsers, OS and devices. Visitors are counted without cookies, per day.',
+    inputSchema: { site: siteInput, ...rangeInput('7d') },
+  }, input => guard(async () => {
+    const site = await findSite(api, input.site)
+    const { from, to } = resolveRange(input, '7d')
+    const range = { from: from.toISOString(), to: to.toISOString(), tz: TIME_ZONE }
+    const param = { id: site.id }
+    const [overview, tops] = await Promise.all([
+      unwrap(api.traffic.sites[':id'].overview.$get({ param, query: range })),
+      Promise.all(TRAFFIC_DIMENSIONS.map(dimension => unwrap(api.traffic.sites[':id'].breakdown.$get({ param, query: { ...range, dimension, limit: String(TOP_VALUES) } })))),
+    ])
+    return ok({
+      site: site.name,
+      range: { from: range.from, to: range.to, timeZone: TIME_ZONE },
+      url: trafficUrl(baseUrl, site.id),
+      ...overview.summary,
+      previousPeriod: overview.previous,
+      [overview.unit === 'hour' ? 'pageviewsPerHour' : 'pageviewsPerDay']: overview.buckets,
+      top: Object.fromEntries(TRAFFIC_DIMENSIONS.map((dimension, i) => [dimension === 'path' ? 'pages' : dimension, tops[i]])),
+    })
+  }))
+
+  server.registerTool('list_events', {
+    title: 'Custom events of a website',
+    description: 'Custom events of a website over a range (clicks on tracked links, app actions), with how many times each happened and for how many visitors. Give an event to see the properties sent with it and their most frequent values.',
+    inputSchema: {
+      site: siteInput,
+      event: z.string().min(1).max(50).optional().describe('Event name, from a previous call: returns its properties and their values.'),
+      ...rangeInput('7d'),
+    },
+  }, input => guard(async () => {
+    const site = await findSite(api, input.site)
+    const { from, to } = resolveRange(input, '7d')
+    const range = { from: from.toISOString(), to: to.toISOString(), tz: TIME_ZONE }
+    const param = { id: site.id }
+    const base = { site: site.name, range: { from: range.from, to: range.to }, url: trafficUrl(baseUrl, site.id, 'events') }
+    if (!input.event) {
+      const { events } = await unwrap(api.traffic.sites[':id'].events.$get({ param, query: range }))
+      return ok({ ...base, events: events.map(e => ({ name: e.value, count: e.count, visitors: e.visitors })) })
+    }
+    const event = input.event
+    const properties = await unwrap(api.traffic.sites[':id'].properties.$get({ param, query: { ...range, event } }))
+    const values = await Promise.all(properties.slice(0, TOP_VALUES).map(p => unwrap(api.traffic.sites[':id'].properties.$get({ param, query: { ...range, event, property: p.value } }))))
+    return ok({
+      ...base,
+      event,
+      properties: properties.slice(0, TOP_VALUES).map((p, i) => ({
+        name: p.value,
+        sentWith: p.count,
+        values: values[i]!.slice(0, TOP_VALUES).map(v => ({ value: v.value, count: v.count, visitors: v.visitors })),
+      })),
+    })
   }))
 }

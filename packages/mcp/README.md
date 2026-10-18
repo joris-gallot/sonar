@@ -1,6 +1,6 @@
 # @sonar/mcp
 
-MCP server giving coding agents access to sonar's logs, inbox and errors, to debug production from the editor.
+MCP server giving coding agents access to sonar's logs, inbox, errors and website traffic, to debug production from the editor.
 
 ## Tools
 
@@ -14,12 +14,15 @@ MCP server giving coding agents access to sonar's logs, inbox and errors, to deb
 - `list_issues`: error issues from the apps' Sentry SDKs, unresolved by default.
 - `get_issue`: one issue with its latest event (stack trace, tags, breadcrumbs) and the logs of its request.
 - `update_issue_status`: mark an issue resolved, ignored or unresolved.
+- `list_sites`: websites whose traffic sonar counts.
+- `traffic_overview`: a site's visitors, visits, pageviews, bounce rate and top pages, referrers, countries and clients over a range, against the period before.
+- `list_events`: a site's custom events, or one event's properties and their values.
 
 Ranges take `since` (`30m`, `6h`, `7d`) or explicit `from` / `to`.
 
 ## Setup
 
-1. In sonar, Settings → API keys, create a key. Keys can read logs, the inbox and errors, and change the status of inbox items and issues; nothing else.
+1. In sonar, Settings → API keys, create a key. Keys can read logs, the inbox, errors and traffic, and change the status of inbox items and issues; nothing else.
 2. Run `pnpm install` in this repo (Node 26 runs the TypeScript sources directly, no build).
 3. Add the server to Claude Code, for every project:
 

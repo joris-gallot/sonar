@@ -174,6 +174,73 @@ describe('error tools', () => {
   })
 })
 
+describe('traffic tools', () => {
+  const SITE = { id: '910fe634-7e37-486a-80d4-831bbecbf3da', name: 'kinora.dev', domains: ['kinora.dev'], createdAt: '2026-10-18T10:00:00.000Z' }
+  const summary = { visitors: 12, visits: 15, pageviews: 40, events: 6, bounceRate: 0.4, visitDuration: 75 }
+
+  async function connectRouted(route: (url: URL) => unknown) {
+    const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      requests.push({ url, headers: new Headers(init?.headers) })
+      return Response.json(route(url))
+    }
+    const server = new McpServer({ name: 'sonar', version: '0.0.0' })
+    registerTools(server, createClient(BASE_URL, 'sonar_key', fetch), BASE_URL)
+    const [a, b] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'test', version: '0.0.0' })
+    await Promise.all([server.connect(b), client.connect(a)])
+    return async (name: string, args: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: args }) as { content: { text: string }[], isError?: boolean }
+      return { isError: result.isError ?? false, text: result.content[0]!.text }
+    }
+  }
+
+  it('finds the site by name and gathers its overview and top values', async () => {
+    const call = await connectRouted((url) => {
+      if (url.pathname.endsWith('/sites'))
+        return [SITE]
+      if (url.pathname.endsWith('/overview'))
+        return { summary, previous: { ...summary, visitors: 8 }, unit: 'day', buckets: [{ bucket: '2026-10-17', count: 40 }] }
+      return [{ value: url.searchParams.get('dimension'), visitors: 3, count: 5 }]
+    })
+
+    const body = JSON.parse((await call('traffic_overview', { site: 'Kinora.dev', since: '7d' })).text)
+    const overview = requests.find(r => r.url.pathname.endsWith('/overview'))!.url
+    expect(overview.pathname).toBe(`/api/traffic/sites/${SITE.id}/overview`)
+    expect(overview.searchParams.get('tz')).toBeTruthy()
+    expect(body).toMatchObject({ site: 'kinora.dev', visitors: 12, previousPeriod: { visitors: 8 }, pageviewsPerDay: [{ bucket: '2026-10-17', count: 40 }] })
+    expect(Object.keys(body.top)).toEqual(['pages', 'referrer', 'country', 'browser', 'os', 'device'])
+    expect(body.top.pages).toEqual([{ value: 'path', visitors: 3, count: 5 }])
+    expect(body.url).toBe(`${BASE_URL}/traffic?site=${SITE.id}`)
+  })
+
+  it('names the known sites when one is missing', async () => {
+    const call = await connectRouted(() => [SITE])
+    const result = await call('traffic_overview', { site: 'reviu.dev' })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('Websites: kinora.dev')
+  })
+
+  it('lists events, then the properties of one with their values', async () => {
+    const call = await connectRouted((url) => {
+      if (url.pathname.endsWith('/sites'))
+        return [SITE]
+      if (url.pathname.endsWith('/events'))
+        return { unit: 'day', buckets: [], events: [{ value: 'get-started-hero', visitors: 4, count: 5 }] }
+      return url.searchParams.get('property')
+        ? [{ value: 'pro', count: 3, visitors: 2 }]
+        : [{ value: 'plan', count: 3, visitors: 0 }]
+    })
+
+    const events = JSON.parse((await call('list_events', { site: SITE.id })).text)
+    expect(events.events).toEqual([{ name: 'get-started-hero', count: 5, visitors: 4 }])
+
+    const detail = JSON.parse((await call('list_events', { site: 'kinora.dev', event: 'pricing-pro' })).text)
+    expect(requests.at(-1)!.url.searchParams.get('property')).toBe('plan')
+    expect(detail.properties).toEqual([{ name: 'plan', sentWith: 3, values: [{ value: 'pro', count: 3, visitors: 2 }] }])
+  })
+})
+
 describe('resolveRange', () => {
   const now = Date.parse('2026-10-17T12:00:00Z')
 
