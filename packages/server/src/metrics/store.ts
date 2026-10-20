@@ -69,17 +69,25 @@ export async function latestHosts() {
   return db.selectDistinctOn([hostMetric.host]).from(hostMetric).orderBy(hostMetric.host, desc(hostMetric.ts))
 }
 
-/** Each container's latest row on a host within the last `withinMs`, with the name the logs gave it. */
+/**
+ * Each container's latest row on a host within the last `withinMs`, with the name the logs gave it.
+ * Deduped by name (falling back to the container id when it isn't named yet), not by container id:
+ * a redeploy gives a container a new id but keeps its name, and the old id's last scrape stays
+ * within the window for a while, so deduping by id alone would show both as separate containers.
+ */
 export async function latestContainers(host: string, withinMs: number, now = new Date()) {
-  const latest = db.selectDistinctOn([containerMetric.containerId]).from(containerMetric).where(and(eq(containerMetric.host, host), gte(containerMetric.ts, new Date(now.getTime() - withinMs)))).orderBy(containerMetric.containerId, desc(containerMetric.ts)).as('latest')
-  return db.select({
-    containerId: latest.containerId,
-    ts: latest.ts,
-    cpu: latest.cpu,
-    memory: latest.memory,
+  const key = sql`coalesce(${dockerContainer.name}, ${containerMetric.containerId})`
+  return db.selectDistinctOn([key], {
+    containerId: containerMetric.containerId,
+    ts: containerMetric.ts,
+    cpu: containerMetric.cpu,
+    memory: containerMetric.memory,
     name: dockerContainer.name,
     service: dockerContainer.service,
-  }).from(latest).leftJoin(dockerContainer, and(eq(dockerContainer.host, host), eq(dockerContainer.containerId, latest.containerId)))
+  }).from(containerMetric)
+    .leftJoin(dockerContainer, and(eq(dockerContainer.host, host), eq(dockerContainer.containerId, containerMetric.containerId)))
+    .where(and(eq(containerMetric.host, host), gte(containerMetric.ts, new Date(now.getTime() - withinMs))))
+    .orderBy(key, desc(containerMetric.ts))
 }
 
 const avg = (column: unknown) => sql<number | null>`avg(${column})`.mapWith(v => v === null ? null : Number(v))
