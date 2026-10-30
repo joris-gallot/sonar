@@ -65,7 +65,7 @@ function display(value: string | null): string {
     <p v-else-if="!rows.length" class="mt-2 text-sm text-muted-foreground">
       No data for this period.
     </p>
-    <ol v-else class="mt-1 grid gap-1">
+    <ol v-else class="mt-1 grid grid-cols-1 gap-1">
       <li v-for="row in rows" :key="row.value ?? ''" class="relative flex items-center justify-between gap-3 rounded px-2 py-1 text-sm">
         <!-- Share of the top row, behind the label. -->
         <span class="absolute inset-y-0 left-0 rounded bg-sonar/10" :style="{ width: `${(row.visitors / top) * 100}%` }" />
