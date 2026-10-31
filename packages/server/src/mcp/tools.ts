@@ -43,9 +43,6 @@ async function guard(fn: () => Promise<ReturnType<typeof ok>>) {
   }
 }
 
-// Day buckets follow the agent's machine, like the UI follows the viewer's browser.
-const TIME_ZONE = new Intl.DateTimeFormat().resolvedOptions().timeZone
-
 async function findSite(api: SonarClient, site: string) {
   const sites = await unwrap(api.traffic.sites.$get())
   const wanted = site.trim().toLowerCase()
@@ -75,7 +72,8 @@ const filterInput = {
   query: z.string().optional().describe('Case-insensitive substring of the message.'),
 }
 
-export function registerTools(server: McpServer, api: SonarClient, baseUrl: string): void {
+/** `timeZone` sets the day buckets, like the UI follows the viewer's browser. */
+export function registerTools(server: McpServer, api: SonarClient, baseUrl: string, timeZone = 'UTC'): void {
   const client = api.logs
 
   server.registerTool('list_services', {
@@ -336,7 +334,7 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
   }, input => guard(async () => {
     const site = await findSite(api, input.site)
     const { from, to } = resolveRange(input, '7d')
-    const range = { from: from.toISOString(), to: to.toISOString(), tz: TIME_ZONE }
+    const range = { from: from.toISOString(), to: to.toISOString(), tz: timeZone }
     const param = { id: site.id }
     const [overview, tops] = await Promise.all([
       unwrap(api.traffic.sites[':id'].overview.$get({ param, query: range })),
@@ -344,7 +342,7 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
     ])
     return ok({
       site: site.name,
-      range: { from: range.from, to: range.to, timeZone: TIME_ZONE },
+      range: { from: range.from, to: range.to, timeZone },
       url: trafficUrl(baseUrl, site.id),
       ...overview.summary,
       previousPeriod: overview.previous,
@@ -364,7 +362,7 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
   }, input => guard(async () => {
     const site = await findSite(api, input.site)
     const { from, to } = resolveRange(input, '7d')
-    const range = { from: from.toISOString(), to: to.toISOString(), tz: TIME_ZONE }
+    const range = { from: from.toISOString(), to: to.toISOString(), tz: timeZone }
     const param = { id: site.id }
     const base = { site: site.name, range: { from: range.from, to: range.to }, url: trafficUrl(baseUrl, site.id, 'events') }
     if (!input.event) {
@@ -392,7 +390,7 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
       check: z.string().min(1).optional().describe('Check name or id: adds its latest outages and answer times.'),
     },
   }, input => guard(async () => {
-    const checks = await unwrap(api.uptime.checks.$get({ query: { tz: TIME_ZONE } }))
+    const checks = await unwrap(api.uptime.checks.$get({ query: { tz: timeZone } }))
     const summary = checks.map(({ days: _days, ...check }) => ({ ...check, url: `${baseUrl.replace(/\/$/, '')}/uptime/${check.id}`, target: check.url }))
     if (!input.check)
       return ok(summary)

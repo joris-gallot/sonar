@@ -2,9 +2,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { API_KEY_HEADER, createClient } from '../src/client.ts'
-import { resolveRange } from '../src/format.ts'
-import { registerTools } from '../src/tools.ts'
+import { API_KEY_HEADER } from '../src/auth/middleware.ts'
+import { createClient } from '../src/mcp/client.ts'
+import { resolveRange } from '../src/mcp/format.ts'
+import { registerTools } from '../src/mcp/tools.ts'
 
 const BASE_URL = 'https://sonar.test'
 let requests: { url: URL, headers: Headers }[]

@@ -1,8 +1,7 @@
-import type { AppType } from '@sonar/server'
 import type { ClientResponse, InferResponseType } from 'hono/client'
+import type { AppType } from '../app.ts'
 import { hc } from 'hono/client'
-
-export const API_KEY_HEADER = 'x-api-key'
+import { API_KEY_HEADER } from '../auth/middleware.ts'
 
 export function createClient(baseUrl: string, token: string, fetch?: typeof globalThis.fetch) {
   return hc<AppType>(baseUrl, { headers: { [API_KEY_HEADER]: token }, fetch }).api

@@ -20,6 +20,7 @@
     "@hono/node-server": "^2.1.5",
     "@hono/zod-validator": "^0.9.1",
     "@jridgewell/trace-mapping": "^0.3.31",
+    "@modelcontextprotocol/sdk": "^1.32.1",
     "better-auth": "^1.7.10",
     "detect-browser": "^5.3.0",
     "drizzle-orm": "^0.45.4",

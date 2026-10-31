@@ -12,6 +12,12 @@ const keys = useApiKeys()
 const createKey = useCreateApiKey()
 const revokeKey = useRevokeApiKey()
 const { copy, copied } = useClipboard({ legacy: true })
+const { copy: copyCommand, copied: copiedCommand } = useClipboard({ legacy: true })
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+
+function mcpCommand(key: string): string {
+  return `claude mcp add --transport http sonar '${window.location.origin}/mcp?tz=${timeZone}' --header 'x-api-key: ${key}'`
+}
 
 const name = ref('')
 // The full key is only returned on creation; it is never shown again.
@@ -43,8 +49,8 @@ function revoke(id: string, keyName: string | null): void {
       API keys
     </h2>
     <p class="mt-1 text-sm text-muted-foreground">
-      Let coding agents search your logs, inbox and errors through the sonar MCP server (setup in <span class="font-mono text-xs">packages/mcp/README.md</span>).
-      Keys can read logs, the inbox and errors, triage inbox items and issues, and upload source maps; they can't change alerts or settings.
+      Let coding agents search your logs, inbox, errors, traffic, uptime and servers through sonar's MCP server (<span class="font-mono text-xs">/mcp</span>).
+      Keys can read them, triage inbox items and issues, and upload source maps; they can't change alerts or settings.
     </p>
 
     <form class="mt-5 flex flex-wrap items-end gap-2" @submit.prevent="create">
@@ -72,6 +78,16 @@ function revoke(id: string, keyName: string | null): void {
         </Button>
         <Button type="button" variant="ghost" size="sm" @click="created = undefined">
           Done
+        </Button>
+      </div>
+      <p class="mt-3 text-sm text-muted-foreground">
+        Add it to Claude Code:
+      </p>
+      <div class="mt-1.5 flex items-center gap-2">
+        <code class="min-w-0 flex-1 truncate rounded bg-background px-2 py-1.5 font-mono text-xs">{{ mcpCommand(created.key) }}</code>
+        <Button type="button" variant="outline" size="sm" class="gap-1.5" @click="copyCommand(mcpCommand(created.key))">
+          <component :is="copiedCommand ? Check : Copy" class="size-3.5" />
+          {{ copiedCommand ? 'Copied' : 'Copy' }}
         </Button>
       </div>
     </div>

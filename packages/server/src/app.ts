@@ -21,6 +21,7 @@ import { logRejections } from './ingest/rejections.ts'
 import { sentryUpload } from './ingest/sentry-upload.ts'
 import { sentryIngest } from './ingest/sentry.ts'
 import { env } from './lib/env.ts'
+import { mcpRoute } from './mcp/route.ts'
 
 export const app = new Hono()
   // Sites embed the tracker from their own origin. Registered before secureHeaders so this runs after it.
@@ -88,6 +89,9 @@ export const app = new Hono()
   .route('/api/settings', settingsApi)
 
 export type AppType = typeof app
+
+// Outside AppType: the MCP tools call the API above through the client typed from it.
+app.route('/mcp', mcpRoute(request => app.fetch(request)))
 
 // Registered after the API so its routes always win; any other GET falls back to the SPA shell.
 if (env.WEB_DIST_DIR) {
