@@ -21,6 +21,22 @@ function namedTokens(variable: string) {
   })
 }
 
+const serviceAccount = z.string().trim().transform((value, ctx) => {
+  if (!value)
+    return undefined
+  // Env file loaders (Node's included) turn the key's \n escapes into real newlines, which JSON rejects inside strings.
+  for (const text of [value, value.replace(/\r?\n/g, '\\n')]) {
+    try {
+      const parsed = z.object({ client_email: z.string(), private_key: z.string() }).safeParse(JSON.parse(text))
+      if (parsed.success)
+        return parsed.data
+    }
+    catch {}
+  }
+  ctx.addIssue({ code: 'custom', message: 'GOOGLE_SERVICE_ACCOUNT_JSON must be the service account key JSON (with client_email and private_key)' })
+  return z.NEVER
+})
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']),
   PORT: z.coerce.number().int(),
@@ -52,6 +68,8 @@ const envSchema = z.object({
   LOG_INGEST_TOKENS: namedTokens('LOG_INGEST_TOKENS'),
   // Same format, one per app sending feedback and crash reports (e.g. `reviu:abc,kinora:def`). Unset: no app can.
   INBOX_APP_KEYS: namedTokens('INBOX_APP_KEYS').optional().transform(v => v ?? new Map<string, string>()),
+  // Google service account JSON key, inline (not a path) so it fits in the deploy's env. Unset: no Search Console.
+  GOOGLE_SERVICE_ACCOUNT_JSON: serviceAccount.optional(),
 })
 
 export type Env = z.infer<typeof envSchema>

@@ -402,6 +402,75 @@ export function registerTools(server: McpServer, api: SonarClient, baseUrl: stri
     return ok({ ...check, incidents: detail.incidents, [`responsesPer${detail.bucketMinutes}Minutes`]: detail.responses })
   }))
 
+  const propertyInput = z.string().min(1).describe('Search Console property: a domain like kinora.dev, a URL prefix, or an exact property from search_console_sites.')
+
+  server.registerTool('search_console_sites', {
+    title: 'List Search Console properties',
+    description: 'Google Search Console properties sonar can read (sc-domain:… covers a domain and all its subdomains). Start here for the search_console_* tools.',
+    inputSchema: {},
+  }, () => guard(async () => ok(await unwrap(api['search-console'].sites.$get()))))
+
+  server.registerTool('search_console_performance', {
+    title: 'Google Search performance',
+    description: 'Clicks, impressions, CTR and average position in Google Search for a property, like the Performance report: totals, and rows split by query, page, country, device, date or search appearance. Compared with the period just before by default (totals, and each row\'s previous values when not split by date). Days are Pacific time; the last 2 or 3 days are still incomplete.',
+    inputSchema: {
+      site: propertyInput,
+      days: z.number().int().min(1).max(480).optional().describe('The last N days, today included (default 28). Ignored when startDate is set.'),
+      startDate: z.string().optional().describe('YYYY-MM-DD, instead of days.'),
+      endDate: z.string().optional().describe('YYYY-MM-DD, defaults to today.'),
+      dimensions: z.array(z.enum(['query', 'page', 'country', 'device', 'date', 'searchAppearance'])).max(3).optional().describe('Split rows by these (none: totals only). E.g. [query] for top queries, [page] for top pages, [date] for a daily series.'),
+      type: z.enum(['web', 'image', 'video', 'news', 'discover', 'googleNews']).optional().describe('Search type (default web).'),
+      page: z.string().optional().describe('Only pages whose URL contains this.'),
+      query: z.string().optional().describe('Only queries containing this.'),
+      country: z.string().optional().describe('Only this country (ISO 3166-1 alpha-3, like fra or usa).'),
+      device: z.enum(['desktop', 'mobile', 'tablet']).optional(),
+      limit: z.number().int().min(1).max(1000).optional().describe('Maximum rows, by clicks (default 50).'),
+      compare: z.boolean().optional().describe('Add the previous period (default true).'),
+    },
+  }, input => guard(async () => ok(await unwrap(api['search-console'].performance.$get({
+    query: {
+      site: input.site,
+      ...(input.days && { days: String(input.days) }),
+      ...(input.startDate && { startDate: input.startDate }),
+      ...(input.endDate && { endDate: input.endDate }),
+      ...(input.dimensions?.length && { dimensions: input.dimensions.join(',') }),
+      ...(input.type && { type: input.type }),
+      ...(input.page && { page: input.page }),
+      ...(input.query && { query: input.query }),
+      ...(input.country && { country: input.country }),
+      ...(input.device && { device: input.device }),
+      ...(input.limit && { limit: String(input.limit) }),
+      ...(input.compare === false && { compare: 'false' }),
+    },
+  })))))
+
+  server.registerTool('search_console_sitemaps', {
+    title: 'Sitemaps in Search Console',
+    description: 'Sitemaps submitted for a property: when Google last read them, errors and warnings, URLs submitted.',
+    inputSchema: { site: propertyInput },
+  }, input => guard(async () => ok(await unwrap(api['search-console'].sitemaps.$get({ query: { site: input.site } })))))
+
+  server.registerTool('search_console_inspect_url', {
+    title: 'Inspect a URL in Google\'s index',
+    description: 'Google\'s view of one page, like URL Inspection in Search Console: indexed or not and why (coverage state), robots.txt and noindex, fetch result, last crawl, the canonical Google chose vs the page\'s own, the sitemaps and pages linking to it, mobile usability and rich results. Counts against a quota of 2000 inspections a day per property.',
+    inputSchema: {
+      url: z.url().describe('Full page URL.'),
+      site: propertyInput.optional().describe('Property to inspect it in (default: the one covering the URL).'),
+    },
+  }, input => guard(async () => ok(await unwrap(api['search-console'].inspect.$get({ query: { url: input.url, ...(input.site && { site: input.site }) } })))))
+
+  server.registerTool('search_console_index_audit', {
+    title: 'Indexing audit of a site\'s sitemaps',
+    description: 'Inspects every page of a property\'s submitted sitemaps (or the given ones) and tells which are indexed, which are not and why, and where Google chose another canonical. The API has no equivalent of the Page indexing report: this is how to check that the pages that matter are indexed. One inspection per URL, against 2000 a day per property.',
+    inputSchema: {
+      site: propertyInput,
+      sitemaps: z.array(z.url()).optional().describe('Sitemap URLs (indexes are followed). Default: the sitemaps submitted in Search Console.'),
+      limit: z.number().int().min(1).max(500).optional().describe('Maximum URLs inspected (default 200).'),
+    },
+  }, input => guard(async () => ok(await unwrap(api['search-console']['index-audit'].$get({
+    query: { site: input.site, ...(input.sitemaps?.length && { sitemaps: input.sitemaps.join(',') }), ...(input.limit && { limit: String(input.limit) }) },
+  })))))
+
   server.registerTool('server_metrics', {
     title: 'Server and container metrics',
     description: 'CPU, memory, disk, load and network of the VPS (from Vector on each one), and CPU and memory of their containers. Without a host: the latest values of every host. With a host: its history over the range (averaged buckets) and its containers, heaviest first. CPU is a share of the whole machine (0.5 = half of all cores), bytes are raw numbers, network and disk I/O in bytes per second.',

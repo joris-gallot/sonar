@@ -18,6 +18,7 @@ The image is built by GitHub Actions (`Deploy` workflow, run manually), pushed t
    - `UPTIME_RETENTION_DAYS`: days of uptime check results kept, at least 30 (e.g. 90).
    - `METRICS_RETENTION_DAYS`: days of server and container metrics kept, at least 3 (e.g. 30).
    - `INBOX_APP_KEYS`: one `name:key` per app sending feedback and crash reports (`reviu:…,kinora:…`), keys from `openssl rand -hex 32`. The name is the app shown in the inbox.
+   - `GOOGLE_SERVICE_ACCOUNT_JSON` (optional): the Google service account key file's whole JSON, for the Search Console tools. Add the account's email as a user of each Search Console property it should read.
    - `SONAR_DOMAIN`: the UI's public domain, with a DNS record pointing at the ops VPS.
    - `TAILSCALE_IP`: output of `tailscale ip -4` on the ops VPS.
 3. In the GitHub repo, add the secrets `DOCKER_REGISTRY`, `DOCKER_REGISTRY_USERNAME`, `DOCKER_REGISTRY_PASSWORD`, `DOKPLOY_URL`, `DOKPLOY_API_KEY` and `DOKPLOY_COMPOSE_ID` (the compose service's id).

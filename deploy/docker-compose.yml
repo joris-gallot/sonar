@@ -30,6 +30,7 @@ services:
       METRICS_RETENTION_DAYS: ${METRICS_RETENTION_DAYS:?}
       LOG_INGEST_TOKENS: ${LOG_INGEST_TOKENS:?}
       INBOX_APP_KEYS: ${INBOX_APP_KEYS:?}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${GOOGLE_SERVICE_ACCOUNT_JSON:-}
     ports:
       # Where Vector sends logs: bound to the VPS's Tailscale IP only, never the public interface.
       - ${TAILSCALE_IP:?}:3100:3100

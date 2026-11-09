@@ -291,6 +291,24 @@ describe('server_metrics', () => {
   })
 })
 
+describe('search console tools', () => {
+  it('pass their arguments to the Search Console API', async () => {
+    response = { site: 'sc-domain:kinora.dev' }
+    const call = await connect()
+
+    await call('search_console_performance', { site: 'kinora.dev', days: 7, dimensions: ['query', 'page'], device: 'mobile', compare: false })
+    expect(requests[0]!.url.pathname).toBe('/api/search-console/performance')
+    expect(Object.fromEntries(requests[0]!.url.searchParams)).toEqual({ site: 'kinora.dev', days: '7', dimensions: 'query,page', device: 'mobile', compare: 'false' })
+
+    await call('search_console_index_audit', { site: 'kinora.dev', sitemaps: ['https://kinora.dev/a.xml', 'https://kinora.dev/b.xml'] })
+    expect(requests[1]!.url.pathname).toBe('/api/search-console/index-audit')
+    expect(requests[1]!.url.searchParams.get('sitemaps')).toBe('https://kinora.dev/a.xml,https://kinora.dev/b.xml')
+
+    await call('search_console_inspect_url', { url: 'https://docs.kinora.dev/guides/mcp/' })
+    expect(Object.fromEntries(requests[2]!.url.searchParams)).toEqual({ url: 'https://docs.kinora.dev/guides/mcp/' })
+  })
+})
+
 describe('resolveRange', () => {
   const now = Date.parse('2026-10-17T12:00:00Z')
 

@@ -6,6 +6,7 @@ import { analyticsApi } from './api/analytics.ts'
 import { errorsApi } from './api/errors.ts'
 import { inboxApi } from './api/inbox.ts'
 import { logsApi } from './api/logs.ts'
+import { searchConsoleApi } from './api/search-console.ts'
 import { serversApi } from './api/servers.ts'
 import { settingsApi } from './api/settings.ts'
 import { uptimeApi } from './api/uptime.ts'
@@ -22,6 +23,7 @@ import { sentryUpload } from './ingest/sentry-upload.ts'
 import { sentryIngest } from './ingest/sentry.ts'
 import { env } from './lib/env.ts'
 import { mcpRoute } from './mcp/route.ts'
+import { createSearchConsole } from './search-console/google.ts'
 
 export const app = new Hono()
   // Sites embed the tracker from their own origin. Registered before secureHeaders so this runs after it.
@@ -78,6 +80,7 @@ export const app = new Hono()
   .use('/api/traffic/*', requireSessionOrKey())
   .use('/api/uptime/*', requireSessionOrKey())
   .use('/api/servers/*', requireSessionOrKey())
+  .use('/api/search-console/*', requireSessionOrKey())
   .use('/api/settings/*', requireSession)
   .route('/api/logs', logsApi)
   .route('/api/alerts', alertsApi)
@@ -86,6 +89,7 @@ export const app = new Hono()
   .route('/api/traffic', analyticsApi)
   .route('/api/uptime', uptimeApi)
   .route('/api/servers', serversApi)
+  .route('/api/search-console', searchConsoleApi(env.GOOGLE_SERVICE_ACCOUNT_JSON ? createSearchConsole(env.GOOGLE_SERVICE_ACCOUNT_JSON) : null))
   .route('/api/settings', settingsApi)
 
 export type AppType = typeof app

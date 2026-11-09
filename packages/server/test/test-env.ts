@@ -21,4 +21,5 @@ export const TEST_ENV: Record<keyof Env, string> = {
   UPTIME_RETENTION_DAYS: '90',
   METRICS_RETENTION_DAYS: '30',
   WEB_DIST_DIR: '',
+  GOOGLE_SERVICE_ACCOUNT_JSON: '',
 }
