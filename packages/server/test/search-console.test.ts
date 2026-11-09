@@ -1,7 +1,7 @@
 import type { AnalyticsQuery, Inspection, SearchConsole } from '../src/search-console/google.ts'
 import { describe, expect, it } from 'vitest'
 import { searchConsoleApi } from '../src/api/search-console.ts'
-import { indexAudit, parseSitemap, performance, periods, resolveSite, siteForUrl } from '../src/search-console/report.ts'
+import { indexAudit, parseSitemap, performance, periods, resolveSite, siteForUrl, sitemaps } from '../src/search-console/report.ts'
 
 const SITES = ['sc-domain:kinora.dev', 'https://reviu.app/']
 
@@ -85,6 +85,13 @@ describe('performance', () => {
     const gsc = fakeGsc({ query: async (_site, q) => q.dimensions.length ? [{ keys: ['2026-10-01'], clicks: 1, impressions: 2, ctr: 0.5, position: 3 }] : [] })
     const result = await performance(gsc, { site: 'kinora.dev', days: 7, dimensions: ['date'], type: 'web', limit: 10, compare: true })
     expect(result.rows).toEqual([{ date: '2026-10-01', clicks: 1, impressions: 2, ctr: 0.5, position: 3 }])
+  })
+})
+
+describe('sitemaps', () => {
+  it('drops the indexed count Google always reports as 0', async () => {
+    const gsc = fakeGsc({ sitemaps: async () => [{ path: 'https://kinora.dev/sitemap-index.xml', errors: '0', contents: [{ type: 'web', submitted: '20', indexed: '0' }] }] })
+    expect((await sitemaps(gsc, 'kinora.dev')).sitemaps).toEqual([{ path: 'https://kinora.dev/sitemap-index.xml', errors: '0', contents: [{ type: 'web', submitted: '20' }] }])
   })
 })
 

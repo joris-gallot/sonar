@@ -131,7 +131,12 @@ export async function performance(gsc: SearchConsole, input: PerformanceInput, n
 
 export async function sitemaps(gsc: SearchConsole, wanted: string) {
   const site = resolveSite(await usableSites(gsc), wanted)
-  return { site, sitemaps: await gsc.sitemaps(site) }
+  const list = await gsc.sitemaps(site)
+  return {
+    site,
+    // Google no longer fills `indexed` (always 0): search_console_index_audit has the real figure.
+    sitemaps: list.map(s => ({ ...s, contents: s.contents?.map(({ indexed: _indexed, ...c }) => c) })),
+  }
 }
 
 export async function inspect(gsc: SearchConsole, url: string, wanted?: string) {
