@@ -114,7 +114,8 @@ export function normalizeVectorEvent(raw: unknown, host: string, receivedAt: Dat
   if (!line)
     return null
 
-  const json = parseJsonObject(line)
+  // JSON.parse turns `\u0000` escapes into NUL again, so its fields are cleaned too.
+  const json = stripNul(parseJsonObject(line))
   const attrs: Record<string, unknown> = {}
   let level: number
   let msg: string

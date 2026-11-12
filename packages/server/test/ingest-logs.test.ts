@@ -82,13 +82,18 @@ describe('log ingest endpoint', () => {
     expect(await (await post(JSON.stringify([line]))).json()).toEqual({ accepted: 1, rejected: 0, duplicates: 0 })
   })
 
-  it('strips NUL bytes, which Postgres refuses, from lines and attrs', async () => {
-    const res = await post(JSON.stringify([vectorEvent('bin\u0000ary'), vectorEvent(String.raw`{"msg":"json","bad\u0000key":"x\u0000y"}`)]))
+  it('strips NUL bytes, which Postgres refuses, from lines, JSON fields and attrs', async () => {
+    const res = await post(JSON.stringify([
+      vectorEvent('bin\u0000ary'),
+      vectorEvent(String.raw`{"msg":"js\u0000on","requestId":"r\u00001","bad\u0000key":"x\u0000y"}`),
+    ]))
 
     expect(await res.json()).toEqual({ accepted: 2, rejected: 0, duplicates: 0 })
     const logs = await storedLogs()
     expect(logs.map(l => l.msg).sort()).toEqual(['binary', 'json'])
-    expect(logs.find(l => l.msg === 'json')?.attrs).toMatchObject({ badkey: 'xy' })
+    const json = logs.find(l => l.msg === 'json')
+    expect(json?.requestId).toBe('r1')
+    expect(json?.attrs).toMatchObject({ badkey: 'xy' })
   })
 
   it('rejects missing or unknown tokens', async () => {
