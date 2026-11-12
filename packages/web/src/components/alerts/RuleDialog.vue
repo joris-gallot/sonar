@@ -66,13 +66,6 @@ const hosts = computed({
   },
 })
 
-const silenceService = computed({
-  get: () => draft.value.filters.services?.[0] ?? '',
-  set: (value) => {
-    draft.value.filters.services = value ? [value] : undefined
-  },
-})
-
 const minLevel = computed({
   get: () => draft.value.filters.minLevel === undefined ? 'any' : String(draft.value.filters.minLevel),
   set: (value) => {
@@ -95,9 +88,9 @@ const kind = computed({
     if (from === 'metric')
       Object.assign(draft.value, { ...emptyRule(), name: draft.value.name, enabled: draft.value.enabled, kind: value })
     draft.value.metric = null
-    // A silence rule watches one service, whatever else the threshold version filtered on.
+    // The threshold default (error and above) would make a silence rule fire on any quiet hour.
     if (value === 'silence')
-      draft.value.filters = { services: draft.value.filters.services?.slice(0, 1) }
+      draft.value.filters.minLevel = undefined
   },
 })
 
@@ -120,10 +113,6 @@ const preview = computed(() => describeRule(draft.value))
 
 async function submit(): Promise<void> {
   error.value = ''
-  if (draft.value.kind === 'silence' && !draft.value.filters.services?.length) {
-    error.value = 'Pick the service to watch.'
-    return
-  }
   const input = { ...draft.value, name: draft.value.name.trim() || preview.value }
   try {
     const saved = await save.mutateAsync({ id: props.rule?.id, input })
@@ -196,9 +185,9 @@ async function submit(): Promise<void> {
           </div>
         </template>
 
-        <template v-else-if="draft.kind === 'threshold'">
+        <template v-else>
           <div class="grid gap-2">
-            <Label>Logs to count</Label>
+            <Label>{{ draft.kind === 'threshold' ? 'Logs to count' : 'Logs to watch' }}</Label>
             <div class="flex flex-wrap gap-2">
               <FacetSelect v-model="services" label="services" :options="serviceOptions" :loading="facets.isPending.value" empty-text="No services have sent logs in the last 7 days." />
               <FacetSelect v-model="hosts" label="hosts" :options="facets.data.value?.hosts ?? []" :loading="facets.isPending.value" empty-text="No hosts have sent logs in the last 7 days." />
@@ -214,43 +203,29 @@ async function submit(): Promise<void> {
               </Select>
             </div>
             <Input v-model="draft.filters.search" placeholder="Message contains (optional)" class="h-8 font-mono text-[13px]" />
+            <p v-if="draft.kind === 'silence'" class="text-xs text-muted-foreground">
+              With several services or hosts, it alerts only once none of them logs: create one alert per host or service to watch them separately.
+            </p>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2 text-sm">
-            Alert when at least
-            <Input v-model.number="draft.threshold" type="number" min="1" class="h-8 w-20" aria-label="Number of logs" />
-            logs arrive within
-            <Input v-model.number="draft.windowMinutes" type="number" min="1" max="1440" class="h-8 w-20" aria-label="Window in minutes" />
-            min.
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-sm">
-            Then wait
-            <Input v-model.number="draft.cooldownMinutes" type="number" min="0" max="1440" class="h-8 w-20" aria-label="Cooldown in minutes" />
-            min before alerting again.
-          </div>
-        </template>
-
-        <template v-else>
-          <div class="grid gap-2">
-            <Label>Service to watch</Label>
-            <Select v-model="silenceService">
-              <SelectTrigger class="w-full">
-                <SelectValue placeholder="Pick a service" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="service in serviceOptions" :key="service" :value="service" class="font-mono text-xs">
-                  {{ service }}
-                </SelectItem>
-                <p v-if="serviceOptions.length === 0" class="px-2 py-4 text-center text-sm text-muted-foreground">
-                  {{ facets.isPending.value ? 'Loading services…' : 'No services have sent logs in the last 7 days.' }}
-                </p>
-              </SelectContent>
-            </Select>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 text-sm">
-            Alert when it sends no logs for
+          <template v-if="draft.kind === 'threshold'">
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+              Alert when at least
+              <Input v-model.number="draft.threshold" type="number" min="1" class="h-8 w-20" aria-label="Number of logs" />
+              logs arrive within
+              <Input v-model.number="draft.windowMinutes" type="number" min="1" max="1440" class="h-8 w-20" aria-label="Window in minutes" />
+              min.
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+              Then wait
+              <Input v-model.number="draft.cooldownMinutes" type="number" min="0" max="1440" class="h-8 w-20" aria-label="Cooldown in minutes" />
+              min before alerting again.
+            </div>
+          </template>
+          <div v-else class="flex flex-wrap items-center gap-2 text-sm">
+            Alert when no matching log arrives for
             <Input v-model.number="draft.windowMinutes" type="number" min="1" max="1440" class="h-8 w-20" aria-label="Minutes without logs" />
-            min. You'll also get a message when it starts logging again.
+            min. You'll also get a message when logs come back.
           </div>
         </template>
 

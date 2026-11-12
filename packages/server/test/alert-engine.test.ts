@@ -180,6 +180,26 @@ describe('silence rules', () => {
     }
     expect(events).toHaveLength(0)
   })
+
+  it('watches a host across its services, and fires only when none of them logs', async () => {
+    rules = [rule({ id: 's2', name: 'apps is silent', kind: 'silence', filters: { hosts: ['apps'] }, windowMinutes: 10 })]
+    const alerts = engine()
+    await alerts.reload()
+
+    clock += 6 * MINUTE
+    alerts.handle([log({ service: 'kinora-backend' }), log({ host: 'ops' })])
+    clock += 6 * MINUTE
+    await alerts.checkSilences()
+    expect(events).toHaveLength(0)
+
+    clock += 5 * MINUTE
+    alerts.handle([log({ host: 'ops' })])
+    await alerts.checkSilences()
+    expect(messages[0]).toContain('No logs from <b>host apps</b> for 10 min')
+
+    alerts.handle([log({ service: 'kinora-backend' })])
+    await vi.waitFor(() => expect(messages[1]).toContain('<b>host apps</b> is logging again'))
+  })
 })
 
 describe('metric rules', () => {

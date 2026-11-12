@@ -52,9 +52,9 @@ describe('alert rules API', () => {
     expect((await client.alerts.rules[':id'].$delete({ param: { id: created.id } })).status).toBe(404)
   })
 
-  it('requires exactly one service for a silence rule', async () => {
-    const res = await client.alerts.rules.$post({ json: { ...thresholdRule, kind: 'silence', filters: { services: ['a', 'b'] } } })
-    expect(res.status).toBe(400)
+  it('takes silence rules on any filters, hosts included', async () => {
+    const created = await ok(client.alerts.rules.$post({ json: { ...thresholdRule, kind: 'silence', filters: { hosts: ['apps'] } } }))
+    expect(created).toMatchObject({ kind: 'silence', filters: { hosts: ['apps'] } })
   })
 
   it('takes server alerts with one metric and a percentage', async () => {

@@ -84,10 +84,7 @@ export async function latestContainers(host: string, withinMs: number, now = new
     memory: containerMetric.memory,
     name: dockerContainer.name,
     service: dockerContainer.service,
-  }).from(containerMetric)
-    .leftJoin(dockerContainer, and(eq(dockerContainer.host, host), eq(dockerContainer.containerId, containerMetric.containerId)))
-    .where(and(eq(containerMetric.host, host), gte(containerMetric.ts, new Date(now.getTime() - withinMs))))
-    .orderBy(key, desc(containerMetric.ts))
+  }).from(containerMetric).leftJoin(dockerContainer, and(eq(dockerContainer.host, host), eq(dockerContainer.containerId, containerMetric.containerId))).where(and(eq(containerMetric.host, host), gte(containerMetric.ts, new Date(now.getTime() - withinMs)))).orderBy(key, desc(containerMetric.ts))
 }
 
 const avg = (column: unknown) => sql<number | null>`avg(${column})`.mapWith(v => v === null ? null : Number(v))

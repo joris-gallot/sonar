@@ -7,7 +7,7 @@ export function describeRule(rule: AlertRule | AlertRuleInput): string {
   if (rule.kind === 'metric')
     return describeMetricRule(rule)
   if (rule.kind === 'silence')
-    return `No logs from ${filters.services?.[0] ?? '?'} for ${rule.windowMinutes} min`
+    return `No logs from ${describeLogSource(filters)} for ${rule.windowMinutes} min`
 
   const parts = [`${rule.threshold}+ logs in ${rule.windowMinutes} min`]
   const level = LEVELS.find(l => l.value === filters.minLevel)
@@ -16,6 +16,19 @@ export function describeRule(rule: AlertRule | AlertRuleInput): string {
   parts.push(filters.services?.length ? `from ${filters.services.join(', ')}` : 'from any service')
   if (filters.hosts?.length)
     parts.push(`on ${filters.hosts.join(', ')}`)
+  if (filters.search)
+    parts.push(`matching “${filters.search}”`)
+  return parts.join(', ')
+}
+
+// Mirrors describeLogFilters on the server, which words the Telegram messages.
+function describeLogSource(filters: AlertRuleInput['filters']): string {
+  const services = filters.services?.length ? filters.services.join(', ') : undefined
+  const hosts = filters.hosts?.length ? filters.hosts.join(', ') : undefined
+  const parts = [services && hosts ? `${services} on ${hosts}` : services ?? (hosts ? `host ${hosts}` : 'any service')]
+  const level = LEVELS.find(l => l.value === filters.minLevel)
+  if (level)
+    parts.push(`${level.name} and above`)
   if (filters.search)
     parts.push(`matching “${filters.search}”`)
   return parts.join(', ')

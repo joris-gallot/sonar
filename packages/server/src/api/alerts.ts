@@ -23,9 +23,6 @@ const ruleSchema = z.object({
   threshold: z.number().int().min(1).max(100_000),
   windowMinutes: z.number().int().min(1).max(1440),
   cooldownMinutes: z.number().int().min(0).max(1440),
-}).refine(rule => rule.kind !== 'silence' || rule.filters.services?.length === 1, {
-  message: 'A silence rule watches exactly one service',
-  path: ['filters', 'services'],
 }).refine(rule => (rule.kind === 'metric') === !!rule.metric, {
   message: 'A server alert watches one metric, and only server alerts do',
   path: ['metric'],

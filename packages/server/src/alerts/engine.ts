@@ -4,7 +4,7 @@ import type { LogEntry, LogFilters } from '../logs/store.ts'
 import type { HostWindow } from '../metrics/store.ts'
 import type { SendResult } from './telegram.ts'
 import { matchesFilters } from '../logs/live.ts'
-import { explorerUrl, matchingLogs, recoveryMessage, silenceMessage, thresholdMessage } from './messages.ts'
+import { describeLogFilters, explorerUrl, matchingLogs, recoveryMessage, silenceMessage, thresholdMessage } from './messages.ts'
 import { metricMessage, metricRecoveryMessage, metricRecoverySummary, metricSummary, readMetric } from './metrics.ts'
 
 export type AlertRule = typeof alertRule.$inferSelect
@@ -107,10 +107,6 @@ export function createAlertEngine(deps: AlertEngineDeps) {
       fireThreshold(rule).catch(deps.onError)
   }
 
-  function service(rule: AlertRule): string {
-    return rule.filters.services?.[0] ?? 'the service'
-  }
-
   return {
     async reload(): Promise<void> {
       const loaded = await deps.loadRules()
@@ -154,11 +150,11 @@ export function createAlertEngine(deps: AlertEngineDeps) {
         }
         lastSeen.set(rule.id, at)
         if (silenced.delete(rule.id))
-          deliver(rule, 'recovery', `${service(rule)} is logging again`, recoveryMessage({ ruleName: rule.name, service: service(rule) })).catch(deps.onError)
+          deliver(rule, 'recovery', `${describeLogFilters(rule.filters)} is logging again`, recoveryMessage({ ruleName: rule.name, source: describeLogFilters(rule.filters) })).catch(deps.onError)
       }
     },
 
-    /** Fires silence rules whose service has been quiet for the whole window. Called on a timer. */
+    /** Fires silence rules with no matching log for the whole window. Called on a timer. */
     async checkSilences(): Promise<void> {
       const at = now()
       for (const rule of rules) {
@@ -169,7 +165,8 @@ export function createAlertEngine(deps: AlertEngineDeps) {
           continue
         silenced.add(rule.id)
         const url = explorerUrl(deps.baseUrl, rule.filters, new Date(last - rule.windowMinutes * MINUTE_MS), new Date(at))
-        await deliver(rule, 'silence', `No logs from ${service(rule)} for ${rule.windowMinutes} min`, silenceMessage({ ruleName: rule.name, service: service(rule), windowMinutes: rule.windowMinutes, url }))
+        const source = describeLogFilters(rule.filters)
+        await deliver(rule, 'silence', `No logs from ${source} for ${rule.windowMinutes} min`, silenceMessage({ ruleName: rule.name, source, windowMinutes: rule.windowMinutes, url }))
         rule.lastFiredAt = new Date(at)
         await deps.markFired(rule.id, new Date(at))
       }

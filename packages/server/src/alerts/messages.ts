@@ -28,6 +28,18 @@ export function explorerUrl(baseUrl: string, filters: LiveFilters, from: Date, t
   return `${baseUrl.replace(/\/$/, '')}/?${params}`
 }
 
+/** What a log rule watches, e.g. "kinora-backend on apps, warn and above". */
+export function describeLogFilters(filters: LiveFilters): string {
+  const services = filters.services?.length ? filters.services.join(', ') : undefined
+  const hosts = filters.hosts?.length ? filters.hosts.join(', ') : undefined
+  const parts = [services && hosts ? `${services} on ${hosts}` : services ?? (hosts ? `host ${hosts}` : 'any service')]
+  if (filters.minLevel !== undefined)
+    parts.push(`${levelName(filters.minLevel)} and above`)
+  if (filters.search)
+    parts.push(`matching “${filters.search}”`)
+  return parts.join(', ')
+}
+
 function sampleLine(sample: AlertSample): string {
   const msg = sample.msg.length > SAMPLE_MAX_CHARS ? `${sample.msg.slice(0, SAMPLE_MAX_CHARS)}…` : sample.msg
   return `<b>${escapeHtml(sample.service)}</b> ${levelName(sample.level)}: <code>${escapeHtml(msg)}</code>`
@@ -42,14 +54,14 @@ export function thresholdMessage(input: { ruleName: string, count: number, thres
   ].join('\n')
 }
 
-export function silenceMessage(input: { ruleName: string, service: string, windowMinutes: number, url: string }): string {
+export function silenceMessage(input: { ruleName: string, source: string, windowMinutes: number, url: string }): string {
   return [
     `🔕 <b>${escapeHtml(input.ruleName)}</b>`,
-    `No logs from <b>${escapeHtml(input.service)}</b> for ${input.windowMinutes} min.`,
+    `No logs from <b>${escapeHtml(input.source)}</b> for ${input.windowMinutes} min.`,
     `<a href="${escapeHtml(input.url)}">Open in sonar</a>`,
   ].join('\n')
 }
 
-export function recoveryMessage(input: { ruleName: string, service: string }): string {
-  return `🟢 <b>${escapeHtml(input.ruleName)}</b>\n<b>${escapeHtml(input.service)}</b> is logging again.`
+export function recoveryMessage(input: { ruleName: string, source: string }): string {
+  return `🟢 <b>${escapeHtml(input.ruleName)}</b>\n<b>${escapeHtml(input.source)}</b> is logging again.`
 }
