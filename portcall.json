@@ -1,0 +1,17 @@
+{
+  "$schema": "https://unpkg.com/portcall/schema.json",
+  "name": "sonar",
+  "services": {
+    "server": {
+      "command": "pnpm dev:server",
+      "port": 3100
+    },
+    "web": {
+      "command": "pnpm dev:web",
+      "port": 5175
+    },
+    "db": {
+      "port": 5437
+    }
+  }
+}

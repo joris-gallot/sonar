@@ -56,8 +56,7 @@ Run from the repo root.
 
 ```bash
 pnpm install
-pnpm dev:server    # server on :3100 (node --watch)
-pnpm dev:web       # web on :5175
+portcall up        # server :3100, web :5175; see "Dev servers"
 pnpm build
 pnpm typecheck
 pnpm lint          # lint:fix to autofix
@@ -65,3 +64,13 @@ pnpm test:integration  # server tests against Postgres (recreates the sonar_test
 ```
 
 Server database (from `packages/server`): copy `.env.example` to `.env`, `docker compose up -d` (Postgres on :5437), then `pnpm migrate` (`pnpm migrate make <name>` to add a migration, `rollback`, `unlock`). `pnpm seed` creates the dev account (`dev@sonar.local` / `password123`) when none exists, examples for the inbox, traffic, uptime and server metrics when they are empty, and a day of realistic logs.
+
+## Dev servers
+
+Dev servers run under portcall (config: `portcall.json`). Never start them yourself (no `pnpm dev`, `vite`, `tsx watch`, `node --watch`...).
+
+- `portcall status`: what runs, on which port. Check it before assuming a server is down.
+- `portcall up [service]`: start what is not running; a no-op for what already is. It waits for the port and prints the log tail if the server crashes.
+- `portcall restart <service>`: after changing env, config or dependencies (watch mode reloads code by itself).
+- `portcall logs <service> --errors`, `--since 2m`, `--grep <regex>`, `-n 200`: server output, e.g. after a failing request.
+- Leave servers running when you are done. Add `--json` to any command for machine-readable output.
