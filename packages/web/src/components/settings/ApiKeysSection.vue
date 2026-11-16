@@ -16,7 +16,7 @@ const { copy: copyCommand, copied: copiedCommand } = useClipboard({ legacy: true
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 function mcpCommand(key: string): string {
-  return `claude mcp add --transport http sonar '${window.location.origin}/mcp?tz=${timeZone}' --header 'x-api-key: ${key}'`
+  return `claude mcp add --scope user --transport http sonar '${window.location.origin}/mcp?tz=${timeZone}' --header 'x-api-key: ${key}'`
 }
 
 const name = ref('')
