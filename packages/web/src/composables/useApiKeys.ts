@@ -25,6 +25,14 @@ export function useCreateApiKey() {
   })
 }
 
+export function useRenameApiKey() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ keyId, name }: { keyId: string, name: string }) => data(authClient.apiKey.update({ keyId, name })),
+    onSuccess: () => client.invalidateQueries({ queryKey: KEYS_KEY }),
+  })
+}
+
 export function useRevokeApiKey() {
   const client = useQueryClient()
   return useMutation({

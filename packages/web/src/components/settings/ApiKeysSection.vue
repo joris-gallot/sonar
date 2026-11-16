@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { Check, Copy, Trash2 } from '@lucide/vue'
+import { Check, Copy, Pencil, Trash2 } from '@lucide/vue'
 import { useClipboard } from '@vueuse/core'
 import { ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useApiKeys, useCreateApiKey, useRevokeApiKey } from '@/composables/useApiKeys'
+import { useApiKeys, useCreateApiKey, useRenameApiKey, useRevokeApiKey } from '@/composables/useApiKeys'
 import { timeAgo } from '@/lib/format'
 
 const keys = useApiKeys()
@@ -33,6 +33,34 @@ async function create(): Promise<void> {
   }
   catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+const renaming = ref<{ id: string, name: string }>()
+const renameError = ref('')
+const renameKey = useRenameApiKey()
+
+function startRename(id: string, keyName: string | null): void {
+  renameError.value = ''
+  renaming.value = { id, name: keyName ?? '' }
+}
+
+async function saveRename(): Promise<void> {
+  const target = renaming.value
+  if (!target)
+    return
+  const newName = target.name.trim()
+  if (!newName) {
+    renaming.value = undefined
+    return
+  }
+  renameError.value = ''
+  try {
+    await renameKey.mutateAsync({ keyId: target.id, name: newName })
+    renaming.value = undefined
+  }
+  catch (err) {
+    renameError.value = err instanceof Error ? err.message : String(err)
   }
 }
 
@@ -103,13 +131,36 @@ function revoke(id: string, keyName: string | null): void {
     </p>
     <ul v-else class="mt-5 divide-y rounded-md border">
       <li v-for="key in keys.data.value" :key="key.id" class="flex items-center gap-3 px-3 py-2 text-sm">
-        <span class="min-w-0 flex-1 truncate font-medium">{{ key.name ?? 'Unnamed key' }}</span>
+        <form v-if="renaming?.id === key.id" class="flex min-w-0 flex-1 items-center gap-2" @submit.prevent="saveRename">
+          <Input
+            v-model="renaming.name"
+            class="h-8"
+            autocomplete="off"
+            :aria-label="`New name for ${key.name ?? 'key'}`"
+            autofocus
+            required
+            @keydown.esc.prevent="renaming = undefined"
+          />
+          <Button type="submit" size="sm" :disabled="renameKey.isPending.value">
+            Save
+          </Button>
+          <Button type="button" variant="ghost" size="sm" @click="renaming = undefined">
+            Cancel
+          </Button>
+        </form>
+        <span v-else class="min-w-0 flex-1 truncate font-medium">{{ key.name ?? 'Unnamed key' }}</span>
         <span class="font-mono text-xs text-muted-foreground">{{ key.start }}…</span>
         <span class="hidden text-xs text-muted-foreground sm:inline">created {{ timeAgo(new Date(key.createdAt)) }}</span>
+        <Button v-if="renaming?.id !== key.id" variant="ghost" size="icon" class="size-8" :aria-label="`Rename ${key.name ?? 'key'}`" title="Rename" @click="startRename(key.id, key.name)">
+          <Pencil class="size-3.5" />
+        </Button>
         <Button variant="ghost" size="icon" class="size-8" :aria-label="`Revoke ${key.name ?? 'key'}`" title="Revoke" @click="revoke(key.id, key.name)">
           <Trash2 class="size-3.5" />
         </Button>
       </li>
     </ul>
+    <p v-if="renameError" class="mt-2 text-sm text-destructive" role="alert">
+      {{ renameError }}
+    </p>
   </section>
 </template>
