@@ -7,8 +7,8 @@ import AppHeader from '@/components/AppHeader.vue'
 import BreakdownPanel from '@/components/traffic/BreakdownPanel.vue'
 import EventsView from '@/components/traffic/EventsView.vue'
 import MetricsBar from '@/components/traffic/MetricsBar.vue'
+import SiteSelect from '@/components/traffic/SiteSelect.vue'
 import TrafficChart from '@/components/traffic/TrafficChart.vue'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { RANGES, resolveRange, useOverview, useSites } from '@/composables/useTraffic'
 
@@ -17,10 +17,11 @@ const router = useRouter()
 const single = (value: unknown): string | undefined => (Array.isArray(value) ? value[0] : value) ?? undefined
 
 const sites = useSites()
+const DEFAULT_RANGE: RangeKey = 'today'
 
 // Site, range and tab live in the URL, so a view can be bookmarked.
 const siteId = computed(() => single(route.query.site) ?? sites.data.value?.[0]?.id)
-const rangeKey = computed<RangeKey>(() => RANGES.find(r => r.key === single(route.query.range))?.key ?? '7d')
+const rangeKey = computed<RangeKey>(() => RANGES.find(r => r.key === single(route.query.range))?.key ?? DEFAULT_RANGE)
 const tab = computed(() => single(route.query.tab) === 'events' ? 'events' : 'overview')
 
 function update(patch: Record<string, string | undefined>): void {
@@ -63,7 +64,7 @@ const siteModel = computed({
 })
 const rangeModel = computed({
   get: () => rangeKey.value,
-  set: value => value && update({ range: value === '7d' ? undefined : value }),
+  set: value => value && update({ range: value === DEFAULT_RANGE ? undefined : value }),
 })
 const tabModel = computed({
   get: () => tab.value,
@@ -82,16 +83,7 @@ const tabModel = computed({
         <h1 class="mr-auto text-lg font-semibold tracking-tight">
           Traffic
         </h1>
-        <Select v-if="sites.data.value?.length" v-model="siteModel">
-          <SelectTrigger size="sm" class="w-48" aria-label="Site">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="s in sites.data.value" :key="s.id" :value="s.id">
-              {{ s.name }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+        <SiteSelect v-if="sites.data.value?.length" v-model="siteModel" :sites="sites.data.value" />
         <ToggleGroup v-model="rangeModel" type="single" variant="outline" size="sm" aria-label="Period">
           <ToggleGroupItem v-for="r in RANGES" :key="r.key" :value="r.key" class="px-2.5 text-xs">
             {{ r.label }}
