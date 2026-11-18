@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { InboxFilters } from '@/composables/useInbox'
 import { ArrowLeft } from '@lucide/vue'
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import InboxDetail from '@/components/inbox/InboxDetail.vue'
@@ -9,6 +9,7 @@ import InboxKindIcon from '@/components/inbox/InboxKindIcon.vue'
 import FacetSelect from '@/components/logs/FacetSelect.vue'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useInboxItems } from '@/composables/useInbox'
+import { useScrollTopOn } from '@/composables/useScrollTopOn'
 import { timeAgo } from '@/lib/format'
 
 const props = defineProps<{ id?: string }>()
@@ -46,6 +47,7 @@ function update(patch: Partial<InboxFilters>): void {
 const list = useInboxItems(filters)
 const items = computed(() => list.data.value?.items ?? [])
 const selectedId = computed(() => props.id ? Number(props.id) : undefined)
+useScrollTopOn(useTemplateRef<HTMLElement>('detail'), selectedId)
 
 const status = computed({
   get: () => filters.value.status,
@@ -65,13 +67,13 @@ const EMPTY = { new: 'Nothing to triage. New feedback and crashes from your apps
 </script>
 
 <template>
-  <div class="flex min-h-svh flex-col">
+  <div class="flex min-h-svh flex-col lg:h-svh">
     <header class="border-b bg-background pb-3">
       <AppHeader />
     </header>
 
-    <main class="grid w-full flex-1 lg:grid-cols-[24rem_minmax(0,1fr)]">
-      <section aria-labelledby="inbox-title" class="border-r-0 px-4 py-6 sm:px-6 lg:border-r" :class="selectedId !== undefined && 'hidden lg:block'">
+    <main class="grid w-full flex-1 lg:min-h-0 lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <section aria-labelledby="inbox-title" class="border-r-0 px-4 py-6 sm:px-6 lg:border-r lg:overflow-y-auto" :class="selectedId !== undefined && 'hidden lg:block'">
         <h1 id="inbox-title" class="text-lg font-semibold tracking-tight">
           Inbox
         </h1>
@@ -123,7 +125,7 @@ const EMPTY = { new: 'Nothing to triage. New feedback and crashes from your apps
         </ul>
       </section>
 
-      <section class="min-w-0 px-4 py-6 sm:px-6 lg:px-10" :class="selectedId === undefined && 'hidden lg:block'">
+      <section ref="detail" class="min-w-0 px-4 py-6 sm:px-6 lg:overflow-y-auto lg:px-10" :class="selectedId === undefined && 'hidden lg:block'">
         <div class="max-w-4xl">
           <RouterLink :to="{ path: '/inbox', query: route.query }" class="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground lg:hidden">
             <ArrowLeft class="size-3.5" />

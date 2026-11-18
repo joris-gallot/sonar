@@ -2,7 +2,7 @@
 import type { IssueFilters } from '@/composables/useErrors'
 import { ArrowLeft, Search } from '@lucide/vue'
 import { useDebounceFn } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import IssueDetail from '@/components/errors/IssueDetail.vue'
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useErrorProjects } from '@/composables/useErrorProjects'
 import { useIssues } from '@/composables/useErrors'
+import { useScrollTopOn } from '@/composables/useScrollTopOn'
 import { timeAgo } from '@/lib/format'
 
 const props = defineProps<{ id?: string }>()
@@ -51,6 +52,7 @@ const projectIds = computed(() => (projects.data.value ?? []).filter(p => filter
 const list = useIssues(filters, projectIds)
 const issues = computed(() => list.data.value?.issues ?? [])
 const selectedId = computed(() => props.id ? Number(props.id) : undefined)
+useScrollTopOn(useTemplateRef<HTMLElement>('detail'), selectedId)
 
 const status = computed({
   get: () => filters.value.status,
@@ -75,13 +77,13 @@ const EMPTY = {
 </script>
 
 <template>
-  <div class="flex min-h-svh flex-col">
+  <div class="flex min-h-svh flex-col lg:h-svh">
     <header class="border-b bg-background pb-3">
       <AppHeader />
     </header>
 
-    <main class="grid w-full flex-1 lg:grid-cols-[26rem_minmax(0,1fr)]">
-      <section aria-labelledby="errors-title" class="px-4 py-6 sm:px-6 lg:border-r" :class="selectedId !== undefined && 'hidden lg:block'">
+    <main class="grid w-full flex-1 lg:min-h-0 lg:grid-cols-[26rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <section aria-labelledby="errors-title" class="px-4 py-6 sm:px-6 lg:border-r lg:overflow-y-auto" :class="selectedId !== undefined && 'hidden lg:block'">
         <h1 id="errors-title" class="text-lg font-semibold tracking-tight">
           Errors
         </h1>
@@ -132,7 +134,7 @@ const EMPTY = {
         </ul>
       </section>
 
-      <section class="min-w-0 px-4 py-6 sm:px-6 lg:px-10" :class="selectedId === undefined && 'hidden lg:block'">
+      <section ref="detail" class="min-w-0 px-4 py-6 sm:px-6 lg:overflow-y-auto lg:px-10" :class="selectedId === undefined && 'hidden lg:block'">
         <div class="max-w-4xl">
           <RouterLink :to="{ path: '/errors', query: route.query }" class="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground lg:hidden">
             <ArrowLeft class="size-3.5" />
