@@ -4,51 +4,67 @@ Guidance for agents in this repo.
 
 ## What this is
 
-sonar is a self-hosted, single-tenant observability app for my own projects (reviu, kinora). It aims to replace, in one lightweight app:
+Self-hosted, single-tenant observability for my own apps (reviu, kinora...). One lightweight app that replaces:
 
-- **Logs**: container stdout collected by Vector on each VPS and pushed over Tailscale (private ingest).
-- **Errors**: Sentry-compatible ingest, so apps keep using `@sentry/node`, `@sentry/vue`, `@sentry/hono` and `@sentry/vite-plugin` (public ingest).
-- **Product analytics**: events and visitors, replacing Umami (public ingest).
-- **Uptime and server metrics**: URL checks, and CPU, memory, disk and network per VPS and container from Vector (Beszel replacement).
+- **Logs**: container stdout shipped by Vector from each VPS over Tailscale.
+- **Errors**: Sentry's ingest protocol, so apps keep their Sentry SDKs and bundler plugins with a sonar DSN.
+- **Traffic**: an Umami-compatible tracker (`/script.js`), so a site switches by changing the script URL.
+- **Uptime and server metrics**: URL checks, host and container metrics from Vector (Beszel replacement).
+- **Inbox**: feedback and crash reports relayed by the apps' backends.
+
+Alerts go to Telegram. Agents read everything through the MCP endpoint (`/mcp`).
 
 ## Deployment model
 
-Two VPS on a Tailscale network: an ops VPS (Dokploy, sonar) and an apps VPS. The UI is public behind its login; log ingest is reachable only on the tailnet. The future error and event ingest endpoints will be public, since browsers send them.
+Two VPS on a tailnet: ops (Dokploy, sonar) and apps. The UI is public behind its login, behind Cloudflare. Vector routes (`/ingest/logs`, `/ingest/metrics`, `/ingest/containers`) are tailnet only: Traefik excludes them and port 3100 is bound to the Tailscale IP. Error, traffic and inbox ingest are public.
 
-## Stack
+`Dockerfile` builds one image (server + `packages/web/dist`), migrations run on every start. `.github/workflows/deploy.yml` (manual) builds, pushes to the private registry and triggers Dokploy. Compose files and Vector config are in `deploy/`, see `deploy/README.md`.
 
-pnpm workspace monorepo. Node 26, ESM-only, TypeScript strict, ESLint via `@antfu/eslint-config`.
+## Server (`packages/server`)
 
-- `packages/server`: Hono on `@hono/node-server`, pino logger, env parsed with zod (`src/lib/env.ts`). No build step: Node runs the TypeScript sources directly (type stripping), so relative imports need explicit `.ts` extensions and only erasable TS syntax is allowed (no enums, no parameter properties).
-- Database: Postgres. Knex runs the migrations (`packages/server/migrations`, raw SQL where Drizzle can't express it, e.g. partitioning); Drizzle is used for queries (`src/db/schemas`).
-- Logs live in `logs`, range-partitioned by UTC day on `ts`, with no default partition: a day's partition must exist before rows for it can be inserted. `src/logs/maintenance.ts` runs at startup (before serving) and every 6 hours: it creates partitions from yesterday to a week ahead and drops the days older than `LOG_RETENTION_DAYS` (a dropped partition is instant, no DELETE). Levels use pino's numeric scale (10 trace … 60 fatal). Access goes through the `LogStore` interface (`src/logs/store.ts`) so the engine can change later.
-- Log ingest: `POST /ingest/logs` (`src/ingest/logs.ts`) takes raw Vector `docker_logs` events (JSON array or NDJSON, optionally gzip) with a bearer token from `LOG_INGEST_TOKENS`; the token's name becomes the `host`. `src/logs/normalize.ts` turns each event into a row: pino/JSON lines are split into level/msg/requestId/attrs, plain-text lines are kept whole with a best-effort level. Service comes from the `sonar.service` container label, then the Swarm service, the compose project/service, the container name. Timestamps older than yesterday (UTC) or in the future fall back to the reception time. Vector re-sends a container's last line when it stops or restarts: ingest drops repeats by (container, nanosecond timestamp, stream, line) with a bounded in-memory set (`src/logs/dedupe.ts`), filled only once a batch is stored so Vector's retries of a failed batch go through. NUL bytes are stripped: Postgres rejects them and one would fail the whole batch.
-- Live tail: ingest publishes the inserted rows on an in-process bus (`src/logs/live.ts`); `GET /api/logs/tail` streams the ones matching the filters over SSE (`matchesFilters` mirrors the SQL filters, keep them in sync). On shutdown `logBus.close()` ends the open tails (their EventSource reconnects to the next instance), then connections still open after 5 s are cut, so a deploy or a dev reload doesn't wait on them. Single instance only; several replicas would need Postgres LISTEN/NOTIFY.
-- Auth: Better Auth email + password (`src/auth`), single account. Sign-up needs the setup code logged at startup while no account exists (sent as the `x-setup-code` header), and a user-create hook refuses any second user. `/api/logs`, `/api/alerts` and `/api/settings` require a session (register any new `/api` router behind `requireSession` in `app.ts`); `/health`, `/api/setup` and the bearer-token ingest don't. API keys (`@better-auth/api-key`, `x-api-key` header, created in Settings) are for agents and read-only: `requireSessionOrKey` accepts them on `/api/logs`, `/api/inbox`, `/api/errors`, `/api/traffic`, `/api/uptime` and `/api/servers` for reads (and `/mcp`), plus changing an inbox item's or an issue's status; never rules, settings, error projects, uptime checks or the Kaneo export. The sign-in rate limit (Better Auth's, 3 tries per 10 s per IP, production only) reads the client IP from `CLIENT_IP_HEADER` (`cf-connecting-ip` in the deploy compose: the domain is behind Cloudflare, so X-Forwarded-For holds Cloudflare's edge and every try would land in a new bucket). `app.ts` sets security headers and a strict CSP (scripts from `'self'` only, no inline script). Auth tables come from a knex migration; `src/db/schemas/auth.ts` mirrors them for the Drizzle adapter (compare with `npx auth@latest generate` when adding a Better Auth plugin; `auth migrate` doesn't apply to the Drizzle adapter).
-- Alerts (`src/alerts`): rules live in `alert_rule`, every notification attempt in `alert_event`. `createAlertEngine` takes its dependencies (rules loader, log count, notifier, clock) so it is unit-tested without DB or network. Threshold rules are evaluated on each ingested batch from the live bus; silence rules on a 30 s timer (fire once, then a recovery message when logs resume). Silence rules take the same filters as threshold rules (services, hosts, level, text) and fire when no log matches any of them, so a host-only rule catches a host whose log shipping stopped. Engine state is in memory; the API reloads it after any rule change. Metric rules (`kind` `metric`, `metric` = cpu / memory / disk / silent, `threshold` a percentage, `filters.hosts` empty = every host) are checked on the same 30 s timer against `hostWindows` (`src/alerts/metrics.ts`): CPU on its mean over the window, memory and disk when they stayed above the threshold the whole window (and the window is covered by data), silent when a host sent no scrape for the window. Each (rule, host) fires once and stays in alert until it is 5 points under the threshold (or sends again), which sends a recovery; the cooldown is per host. Alert state is in memory, so a restart can repeat an alert still in progress. Telegram is the only channel: bot token + chat id in the `setting` table, the token is never returned to the UI.
-- Inbox (`src/inbox`): user feedback and crash reports. The apps' backends relay them to `POST /ingest/feedback` and `/ingest/crashes` with a bearer key from `INBOX_APP_KEYS` (its name is the app); browsers never call sonar directly. Fields sonar reads are validated, anything else is kept in the report (`inbox_report.payload`). `inbox_item` is one feedback (`kind` bug or feature) or one crash group: same app and fingerprint (message + location unless the app sends one), with a count, the app versions seen, and its latest 50 reports. Statuses new / handled / ignored: a handled crash that happens again goes back to new and notifies (regression), an ignored one stays quiet. Telegram is notified for new feedback, new crash groups and regressions. "Create Kaneo task" (`src/inbox/kaneo.ts`, connection in Settings, stored in `setting`) posts the item with its latest report, links it, marks it handled and remembers the project per app.
-- Errors (`src/errors`, v2): Sentry's ingest protocol, so apps keep their Sentry SDKs with a sonar DSN (`https://<public key>@<host>/<project id>`, projects created in Settings, `error_project`). `src/ingest/sentry.ts` serves `POST /api/<project id>/envelope/` (and the legacy `/store/`): auth by `X-Sentry-Auth`, the `sentry_key` query parameter (browser SDKs) or the envelope's `dsn` header; gzip/deflate/br bodies; CORS for browsers. Only `event` items are stored (`error_event`, deduplicated on the SDK's event id, full payload kept); transactions, sessions, client reports, replays and attachments are accepted and dropped. `normalizeEvent` derives the title (raised exception, or message), the culprit (innermost in-app frame), the request id (a `requestId` tag) and the trace id. A project gets at most 120 events a minute, then a 429 with `X-Sentry-Rate-Limits` that SDKs honour. Events are deleted after `ERROR_RETENTION_DAYS`, with the issues not seen since.
-- Source maps (`src/errors/sourcemaps.ts`, `src/ingest/sentry-upload.ts`): the bundler plugins run sentry-cli, which uploads artifact bundles through Sentry's API under `/api/0` (`SENTRY_URL` = sonar, the auth token = a sonar API key, any org): `GET …/chunk-upload/` (options; `accept` must list `release_files` for chunked uploads), `POST …/artifactbundle/assemble/` (answers the missing chunks), gzipped chunks named by their sha1, then assemble again. The bundle zip's manifest maps each script to its map and debug id; maps are stored in `source_map`, purged when unused for `ERROR_RETENTION_DAYS`. Release endpoints are acknowledged and ignored. At ingest, `symbolicate` maps frames back to the source (by the debug id in the event's `debug_meta.images`, else by release and URL) before grouping, so issues group on original code; the minified stack stays in `raw_stacktrace`. A frame's original function name is the token its caller calls (a source map only names the token at a position).
-- Issues (`error_issue`): events grouped by `eventFingerprint` (`src/errors/fingerprint.ts`): the SDK's `fingerprint` if set (`{{ default }}` included), else the raised exception type plus its in-app frames (function and file, without line numbers, query strings or bundle hashes, so a new release groups with the old one), else the message template with ids and numbers masked. Statuses unresolved / resolved / ignored: a resolved issue that gets an event goes back to unresolved (regression). New issues and regressions notify Telegram (`src/errors/notify.ts`); repeats and ignored issues don't. The Errors page (`/errors`) lists issues and shows the latest event's stack trace, with a link to the request's logs when the app tags errors with `requestId`.
-- Analytics (`src/analytics`, v3, replaces Umami): `GET /script.js` is a tracker that speaks Umami's API (`data-website-id`, `data-umami-event` and `data-umami-event-*` attributes, `window.umami.track` / `identify`, `data-domains`, `data-do-not-track`…), so a site switches by changing the script's URL; a site can be created with its Umami website id to keep its tag as is. It posts `{ type, payload }` as text/plain (no CORS preflight) to `POST /ingest/events`. No cookies: the visitor id is a hash of a random daily salt (in `setting`, never kept past its day), the site, the client IP (`CLIENT_IP_HEADER`) and the user agent; a visit ends after 30 minutes of inactivity. Country comes from Cloudflare's `CF-IPCountry`; browser/OS from the user agent (`detect-browser`), device from the OS and screen width; bots are dropped, identities ignored. Native apps can post the same payload themselves with a `Name/version (os)` user agent: the name stands in for the browser (unknown agents without that shape, like curl, are dropped as bots). Events land in `web_event` (`name` null = pageview, properties in `data`, capped like Umami) and are deleted after `TRAFFIC_RETENTION_DAYS`. `/script.js` must keep `Cross-Origin-Resource-Policy: cross-origin` (set by a middleware registered before `secureHeaders`), or sites can't load it. The Traffic page (`/traffic`; nothing named "analytics" in URLs or file names, which ad blockers block) shows an overview (visitors, visits, views, bounce rate, visit duration vs the previous period, traffic per hour/day in the viewer's time zone, pages, referrers, browser/OS/device, country/language) and events (counts, properties and their values).
-- Uptime (`src/uptime`): checks (`uptime_check`, created in Settings) are URLs sonar GETs on their interval from a 5 s scheduler tick (`scheduler.ts`), like a visitor would. `probe` says up on a 2xx within the timeout, down otherwise (HTTP status, timeout, network error code); a JSON body shaped like the apps' healthchecks (`{ status: 'ok' | 'degraded' | 'error', services: { <name>: { status } } }`) can also report degraded, and its services' statuses are kept. Every result lands in `uptime_result`; `nextState` believes up at once but degraded and down only on the second result in a row, so a blip neither notifies nor opens an incident (`uptime_incident`, from the first failing result to the recovery). Confirmed changes notify Telegram (down, degraded, back up with the duration; a new check coming up stays quiet). Uptime ratios count degraded as up; a day in the 30-day bars is colored by its incidents, not by lone failures. Results and ended incidents are deleted after `UPTIME_RETENTION_DAYS` (at least 30). The page is `/uptime` (not `/health`, which is sonar's own health endpoint), with a nav badge for checks down.
-- Metrics (`src/metrics`, Beszel replacement): Vector's `host_metrics` source (CPU, memory, load, root filesystem, disks, network, and the cgroups of Docker containers) posts JSON metric events to `POST /ingest/metrics`, same tokens and host names as the logs, tailnet only. Vector stamps every metric of a scrape with one time; `ScrapeAssembler` (`scrape.ts`) gathers a host's events by that time, since a scrape can straddle two batches (complete once a later scrape arrives or after 15 s, also flushed by a 10 s timer), then `toRows` turns counters into rates against the host's previous scrape (none after a gap over 5 minutes or a counter reset): host CPU is the busy share of all cores, container CPU a share of the whole host, network skips virtual interfaces (veth, docker, bridges, the tailnet). Rows land in `host_metric` and `container_metric`, raw for two days, then compacted hourly into 5-minute averages (`compactBefore`, cutoff on a bucket boundary) and deleted after `METRICS_RETENTION_DAYS`. Metrics only know containers by id: every minute Vector also reads the running containers' Docker configs (`config.v2.json`, trimmed to id, name and the naming labels) and posts them to `POST /ingest/containers`, which fills `docker_container` with the same service rule as the logs (`resolveService`), so even containers that never log are named. The three Vector routes share their auth and batch reading (`src/ingest/vector.ts`). In `vector.yaml`, a literal dollar sign must be doubled: Vector interpolates `${VAR}` everywhere, comments included. The Servers page (`/servers`) shows a host's current values, charts over a range (step from `bucketFor`, about 120 points) and its containers with sparklines and a link to their logs; a host silent for 2 minutes is flagged in the nav. Vector's config is in `deploy/vector/vector.yaml`.
-- Search Console (`src/search-console`, `/api/search-console`): read-only Google Search Console data through a service account (`GOOGLE_SERVICE_ACCOUNT_JSON`, the key's JSON inline; unset answers 503). Properties are the ones the account is a user of, and accept `kinora.dev` for `sc-domain:kinora.dev`. Routes: performance (Search Analytics, compared with the previous period; days in Pacific time like Google's), sitemaps, URL inspection, and an index audit that inspects every URL of a property's sitemaps, since the API has no Page indexing report. Inspections count against 2000 a day per property. No UI yet: agents use it through MCP.
-- Rejected public ingest requests (`/ingest/events`, `/ingest/feedback`, `/ingest/crashes`, `/api/<digits>/*`: Sentry ingest and uploads) are logged at warn as `ingest request rejected` with the status, the path (never the query string: it can hold a DSN key), the reason from the response body (`detail` or `error`, so every refusal must carry one) and the origin; at most one line per minute per status, path and reason (`src/ingest/rejections.ts`). Accepted requests and `/ingest/logs` are not logged.
-- Read API under `/api` (`src/api`). Handlers return explicit status codes so the typed client can tell success from errors.
-- MCP for coding agents (`src/mcp`): `POST /mcp`, Streamable HTTP, stateless (one MCP server per request), authenticated by an API key in `x-api-key`; add it with `claude mcp add --scope user --transport http sonar https://<sonar>/mcp?tz=Europe/Paris --header "x-api-key: sonar_…"` (`tz` sets the traffic and uptime day buckets, UTC by default). Its tools call the API in-process through the typed Hono client (`app.fetch`) with the agent's key, so the key's rights are the API's. Registered after `AppType`, which it is typed from. Tools cover logs, the inbox, errors, traffic (`list_sites`, `traffic_overview`, `list_events`), uptime (`uptime_status`), server metrics (`server_metrics`) and Google Search Console (`search_console_*`). When a feature adds data agents would debug with, add its tools here, and let API keys read its routes.
-- `packages/web`: Vue 3 + vue-router, Tailwind v4, shadcn-vue (new-york, neutral). Vite proxies `/api` to the server in dev.
-  - Always add shadcn components through the CLI (`pnpm dlx shadcn-vue@latest add <name> --yes` from `packages/web`), never by writing them by hand. If it stops on a prompt (e.g. overwriting an existing component), ask the user to run the command instead of working around it. Run `pnpm lint:fix` afterwards: the CLI writes double quotes.
-  - `components.json` has no `font` key on purpose: with it, every `add` re-inserts a Google Fonts import into `style.css` (fonts are self-hosted with fontsource).
-  - API calls go through the Hono RPC client typed from the server (`src/lib/api.ts`, `AppType` exported by `@sonar/server`), with `unwrap()` and TanStack Vue Query.
-  - Log filters live in the URL query (`useLogFilters`), so every view can be bookmarked. Relative ranges are pinned when filters change or on refresh (`useLogData`).
-  - Design: IBM Plex Sans for the UI, IBM Plex Mono for log data only. `--sonar` is the accent; `--level-*` tokens color warn/error/fatal, while info/debug/trace stay neutral so problems stand out. The volume histogram (`EchoStrip`) is the signature element: severe levels at the bottom of each bar, click to zoom. Use the frontend-design skill for new screens.
+Hono, pino, Postgres. Env is parsed with zod in `src/lib/env.ts`.
+
+- No build step: Node runs the TS sources (type stripping). Relative imports need `.ts` extensions, and only erasable syntax is allowed (no enums, no parameter properties).
+- Knex owns migrations (`migrations/`, raw SQL where Drizzle can't express it); Drizzle is for queries only (`src/db/schemas`).
+- `logs` is range-partitioned by UTC day with no default partition: a day's partition must exist before inserting into it (`src/logs/maintenance.ts` creates and drops them).
+- `matchesFilters` (live tail, `src/logs/live.ts`) mirrors the SQL log filters: keep them in sync.
+- Live tail and alert state are in memory: single instance only.
+
+### Auth and API
+
+- Better Auth, single account. Better Auth tables come from a knex migration and are mirrored in `src/db/schemas/auth.ts` for the Drizzle adapter: when adding a Better Auth plugin, compare with `npx auth@latest generate` (`auth migrate` doesn't apply).
+- Every new `/api` router must be registered in `app.ts` behind `requireSession` or `requireSessionOrKey`.
+- API keys (`x-api-key`) are for agents and read-only. Writes allowed with a key are limited to changing an inbox item's or an issue's status; never rules, settings, error projects, uptime checks or the Kaneo export.
+- Handlers return explicit status codes so the typed client can tell success from errors.
+- `CLIENT_IP_HEADER` is `cf-connecting-ip` in production: behind Cloudflare, X-Forwarded-For holds the edge IP (it feeds the sign-in rate limit and the visitor hash).
+- Strict CSP: scripts from `'self'` only, no inline script.
+
+### Ingest
+
+- Every refusal on a public ingest route must carry a reason (`detail` or `error` in the body): `src/ingest/rejections.ts` logs it. Never log the query string, it can hold a DSN key.
+- `/script.js` must keep `Cross-Origin-Resource-Policy: cross-origin` (middleware registered before `secureHeaders`), or sites can't load it.
+- Nothing named "analytics" in URLs or file names served to the browser: ad blockers block it (the UI page is `/traffic`).
+- Source map uploads go through Sentry's API under `/api/0`: sentry-cli talks to sonar with `SENTRY_URL` = sonar and a sonar API key as auth token.
+
+### MCP (`src/mcp`)
+
+Stateless Streamable HTTP, authenticated by an API key. Its tools call the API in-process through the typed Hono client, so a key's rights are the API's. When a feature adds data agents would debug with, add MCP tools for it and let API keys read its routes.
+
+## Web (`packages/web`)
+
+Vue 3, vue-router, Tailwind v4, shadcn-vue (new-york, neutral), TanStack Vue Query. API calls go through the Hono RPC client typed from the server (`src/lib/api.ts`) with `unwrap()`.
+
+- Add shadcn components only through the CLI: `pnpm dlx shadcn-vue@latest add <name> --yes` from `packages/web`, then `pnpm lint:fix`. If it stops on a prompt, ask me to run it.
+- `components.json` has no `font` key on purpose: with it, `add` re-inserts a Google Fonts import (fonts are self-hosted with fontsource).
+- Log filters live in the URL query (`useLogFilters`) so every view can be bookmarked.
+- Design: IBM Plex Sans for the UI, IBM Plex Mono for log data only. `--sonar` is the accent; `--level-*` colors warn/error/fatal only, so problems stand out. Use the frontend-design skill for new screens.
 
 Add a `shared` package only when server and web actually share code.
 
-## Deployment files
+## Vector
 
-`Dockerfile` (repo root) builds one image: the server runs its TS sources and serves `packages/web/dist` (`WEB_DIST_DIR`), and migrations run on every start. `.github/workflows/deploy.yml` (manual) builds it for linux/amd64, pushes it to the private registry and triggers the Dokploy deploy. `deploy/` holds the Dokploy compose files for sonar + Postgres (UI through Traefik labels that exclude `/ingest/logs`, `/ingest/metrics` and `/ingest/containers`, port 3100 bound to the Tailscale IP for Vector) and for Vector (`deploy/vector`); see `deploy/README.md`. Vector 0.59+ only interpolates `${VAR}` in its config with `VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true`, set in its compose file.
+- In `deploy/vector/vector.yaml`, a literal `$` must be doubled: Vector interpolates `${VAR}` everywhere, comments included.
+- Vector 0.59+ needs `VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true` (set in its compose file).
 
 ## Commands
 
@@ -56,21 +72,19 @@ Run from the repo root.
 
 ```bash
 pnpm install
-portcall up        # server :3100, web :5175; see "Dev servers"
 pnpm build
 pnpm typecheck
-pnpm lint          # lint:fix to autofix
-pnpm test:integration  # server tests against Postgres (recreates the sonar_test DB)
+pnpm lint                # lint:fix to autofix
+pnpm test:integration    # server tests against Postgres (recreates the sonar_test DB)
 ```
 
-Server database (from `packages/server`): copy `.env.example` to `.env`, `docker compose up -d` (Postgres on :5437), then `pnpm migrate` (`pnpm migrate make <name>` to add a migration, `rollback`, `unlock`). `pnpm seed` creates the dev account (`dev@sonar.local` / `password123`) when none exists, examples for the inbox, traffic, uptime and server metrics when they are empty, and a day of realistic logs.
+Database (from `packages/server`): copy `.env.example` to `.env`, `docker compose up -d` (Postgres on :5437), `pnpm migrate` (`pnpm migrate make <name>`, `rollback`, `unlock`). `pnpm seed` creates the dev account (`dev@sonar.local` / `password123`) and sample data.
 
 ## Dev servers
 
-Dev servers run under portcall (config: `portcall.json`). Never start them yourself (no `pnpm dev`, `vite`, `tsx watch`, `node --watch`...).
+They run under portcall (`portcall.json`: server :3100, web :5175). Never start them yourself (no `pnpm dev`, `vite`, `node --watch`...).
 
-- `portcall status`: what runs, on which port. Check it before assuming a server is down.
-- `portcall up [service]`: start what is not running; a no-op for what already is. It waits for the port and prints the log tail if the server crashes.
-- `portcall restart <service>`: after changing env, config or dependencies (watch mode reloads code by itself).
-- `portcall logs <service> --errors`, `--since 2m`, `--grep <regex>`, `-n 200`: server output, e.g. after a failing request.
-- Leave servers running when you are done. Add `--json` to any command for machine-readable output.
+- `portcall status` before assuming a server is down, `portcall up [service]` to start what is missing.
+- `portcall restart <service>` after env, config or dependency changes (code reloads by itself).
+- `portcall logs <service> --errors` / `--since 2m` / `--grep <regex>` to read their output.
+- Leave them running when done.
