@@ -96,6 +96,13 @@ describe('source map upload', () => {
     form.append('file', new Blob([Buffer.from('hello')]), 'a'.repeat(40))
     expect((await api('/organizations/any/chunk-upload/', { method: 'POST', body: form })).status).toBe(400)
   })
+
+  it('answers the rest of Sentry\'s API with a 404 that says why', async () => {
+    const res = await api('/users/me/')
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ detail: 'sonar only implements source map uploads, not GET /users/me/' })
+    expect((await api('/users/me/', {}, 'sntrys_wrong')).status).toBe(401)
+  })
 })
 
 describe('symbolicate', () => {

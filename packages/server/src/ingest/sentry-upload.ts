@@ -95,3 +95,5 @@ export const sentryUpload = new Hono()
   .post('/projects/:org/:project/releases/', async c => release(c, (await c.req.json().catch(() => ({})) as { version?: string }).version))
   .post('/organizations/:org/releases/', async c => release(c, (await c.req.json().catch(() => ({})) as { version?: string }).version))
   .on(['GET', 'PUT', 'POST'], ['/projects/:org/:project/releases/:version/*', '/organizations/:org/releases/:version/*'], c => release(c, c.req.param('version')))
+  // sentry-cli also probes the rest of Sentry's API (users/me, organizations, repos): give it a reason to show and log.
+  .all('*', c => c.json({ detail: `sonar only implements source map uploads, not ${c.req.method} ${c.req.path.replace(/^\/api\/0/, '')}` }, 404))
