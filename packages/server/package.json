@@ -15,27 +15,27 @@
     "seed": "node scripts/seed.ts"
   },
   "dependencies": {
-    "@better-auth/api-key": "^1.7.10",
-    "@hono/node-server": "^2.1.5",
-    "@hono/zod-validator": "^0.9.1",
+    "@better-auth/api-key": "^1.7.31",
+    "@hono/node-server": "^2.1.13",
+    "@hono/zod-validator": "^0.9.2",
     "@jridgewell/trace-mapping": "^0.3.31",
-    "@modelcontextprotocol/sdk": "^1.32.1",
-    "better-auth": "^1.7.10",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "better-auth": "^1.7.31",
     "detect-browser": "^5.3.0",
     "drizzle-orm": "^0.45.4",
-    "fflate": "^0.8.3",
-    "google-auth-library": "^11.3.1",
-    "hono": "^4.13.13",
+    "fflate": "^0.8.4",
+    "google-auth-library": "^11.4.1",
+    "hono": "^5.0.5",
     "knex": "^3.3.0",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "pino-pretty": "^13.2.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }
