@@ -54,10 +54,10 @@ Stateless Streamable HTTP, authenticated by an API key. Its tools call the API i
 
 Vue 3, vue-router, Tailwind v4, shadcn-vue (new-york, neutral), TanStack Vue Query. API calls go through the Hono RPC client typed from the server (`src/lib/api.ts`) with `unwrap()`.
 
-- Add shadcn components only through the CLI: `pnpm dlx shadcn-vue@latest add <name> --yes` from `packages/web`, then `pnpm lint:fix`. If it stops on a prompt, ask me to run it.
+- Add shadcn components only through the CLI: `pnpm dlx shadcn-vue@latest add <name> --yes` from `packages/web`, then `pnpm lint:fix`. If it stops on a prompt, ask the user to run it.
 - `components.json` has no `font` key on purpose: with it, `add` re-inserts a Google Fonts import (fonts are self-hosted with fontsource).
 - Log filters live in the URL query (`useLogFilters`) so every view can be bookmarked.
-- Design: IBM Plex Sans for the UI, IBM Plex Mono for log data only. `--sonar` is the accent; `--level-*` colors warn/error/fatal only, so problems stand out. Use the frontend-design skill for new screens.
+- Design: IBM Plex Sans for the UI, IBM Plex Mono for log data only. `--sonar` is the accent; `--level-*` colors warn/error/fatal only, so problems stand out.
 
 Add a `shared` package only when server and web actually share code.
 
@@ -80,11 +80,6 @@ pnpm test:integration    # server tests against Postgres (recreates the sonar_te
 
 Database (from `packages/server`): copy `.env.example` to `.env`, `docker compose up -d` (Postgres on :5437), `pnpm migrate` (`pnpm migrate make <name>`, `rollback`, `unlock`). `pnpm seed` creates the dev account (`dev@sonar.local` / `password123`) and sample data.
 
-## Dev servers
+Dev servers (server :3100, web :5175) are declared in `portcall.json`.
 
-They run under portcall (`portcall.json`: server :3100, web :5175). Never start them yourself (no `pnpm dev`, `vite`, `node --watch`...).
-
-- `portcall status` before assuming a server is down, `portcall up [service]` to start what is missing.
-- `portcall restart <service>` after env, config or dependency changes (code reloads by itself).
-- `portcall logs <service> --errors` / `--since 2m` / `--grep <regex>` to read their output.
-- Leave them running when done.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, build and the integration tests on pushes to `main` and pull requests. Renovate (`renovate.json`, the shared `joris-gallot/renovate` preset) automerges minor and patch updates once CI passes.

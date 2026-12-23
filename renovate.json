@@ -1,0 +1,17 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>joris-gallot/renovate"],
+  "packageRules": [
+    {
+      "description": "better-auth packages pin better-call to an exact version, so bumping one alone splits @better-auth/core into two pnpm instances and the api-key plugin endpoints drop out of the types",
+      "groupName": "better-auth",
+      "matchSourceUrls": ["https://github.com/better-auth/better-auth"]
+    },
+    {
+      "description": "The node image comes out hours after a Node release, so it lands after the .node-version update on the same branch and title, and Renovate won't automerge a title it already automerged. Its own group gives it its own branch",
+      "groupName": "node Docker image",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["node"]
+    }
+  ]
+}
