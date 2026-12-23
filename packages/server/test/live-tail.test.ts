@@ -73,4 +73,15 @@ describe('live tail endpoint', () => {
     await reader.cancel().catch(() => {})
     await vi.waitFor(() => expect(logBus.size).toBe(0))
   })
+
+  // Last: closing the bus is for good.
+  it('ends open tails on shutdown, so they don\'t hold the server open', async () => {
+    const res = await app.request('/api/logs/tail', { headers: { cookie: await sessionCookie() } })
+    const reader = res.body!.getReader()
+    await nextEvent(reader, 'ready')
+
+    logBus.close()
+    await expect(nextEvent(reader, 'never')).rejects.toThrow('stream ended')
+    expect(logBus.size).toBe(0)
+  })
 })

@@ -8,9 +8,12 @@ import { scheduleErrorRetention } from './errors/retention.ts'
 import { env } from './lib/env.ts'
 import { logger } from './lib/logger.ts'
 import { logStore } from './logs/index.ts'
+import { logBus } from './logs/live.ts'
 import { runLogMaintenance, scheduleLogMaintenance } from './logs/maintenance.ts'
 import { scheduleMetrics } from './metrics/scheduler.ts'
 import { scheduleUptime } from './uptime/scheduler.ts'
+
+const SHUTDOWN_GRACE_MS = 5_000
 
 function start(): void {
   const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
@@ -21,9 +24,20 @@ function start(): void {
     })
   })
 
+  let stopping = false
   const shutdown = (signal: string): void => {
+    if (stopping)
+      return
+    stopping = true
     logger.info({ signal }, 'shutting down')
+    // Live tails never end on their own and would hold server.close() until Docker kills the container.
+    logBus.close()
     server.close(() => process.exit(0))
+    // In-flight requests get a few seconds, well within Docker's 10 s stop timeout.
+    setTimeout(() => {
+      if ('closeAllConnections' in server)
+        server.closeAllConnections()
+    }, SHUTDOWN_GRACE_MS).unref()
   }
   process.on('SIGINT', () => shutdown('SIGINT'))
   process.on('SIGTERM', () => shutdown('SIGTERM'))

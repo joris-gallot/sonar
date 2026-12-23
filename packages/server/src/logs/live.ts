@@ -10,6 +10,7 @@ type Listener = (entries: LogEntry[]) => void
  */
 export function createLogBus() {
   const listeners = new Set<Listener>()
+  const closing = new AbortController()
   return {
     publish(entries: LogEntry[]): void {
       if (entries.length === 0)
@@ -23,6 +24,13 @@ export function createLogBus() {
     },
     get size(): number {
       return listeners.size
+    },
+    /** Aborted on shutdown: live tails end, and their EventSource reconnects to the next instance. */
+    get closing(): AbortSignal {
+      return closing.signal
+    },
+    close(): void {
+      closing.abort()
     },
   }
 }

@@ -104,13 +104,18 @@ export const logsApi = new Hono()
         if (matching.length > 0)
           send('logs', JSON.stringify(matching))
       })
-      stream.onAbort(unsubscribe)
-
       send('ready', '')
-      while (!stream.aborted) {
-        await stream.sleep(HEARTBEAT_MS)
-        send('ping', '')
-      }
+      const heartbeat = setInterval(send, HEARTBEAT_MS, 'ping', '')
+      // Until the client leaves or the server shuts down; returning ends the response.
+      await new Promise<void>((resolve) => {
+        const stop = (): void => resolve()
+        logBus.closing.addEventListener('abort', stop, { once: true })
+        stream.onAbort(() => {
+          logBus.closing.removeEventListener('abort', stop)
+          resolve()
+        })
+      })
+      clearInterval(heartbeat)
       unsubscribe()
     })
   })
