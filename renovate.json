@@ -12,6 +12,11 @@
       "groupName": "node Docker image",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["node"]
+    },
+    {
+      "description": "Vector 0.x minors can break vector.yaml (0.59 gated env interpolation) and CI doesn't run it: merge by hand when redeploying Vector",
+      "matchPackageNames": ["timberio/vector"],
+      "automerge": false
     }
   ]
 }
