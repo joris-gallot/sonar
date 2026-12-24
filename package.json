@@ -7,7 +7,7 @@
   "description": "Self-hosted logs, errors and product analytics for my apps",
   "license": "FSL-1.1-MIT",
   "engines": {
-    "node": "26.12.0",
+    "node": "26.15.1",
     "pnpm": "12.11.2"
   },
   "scripts": {
