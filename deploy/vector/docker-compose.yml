@@ -3,7 +3,7 @@ name: vector
 
 services:
   vector:
-    image: timberio/vector:0.59.0-alpine
+    image: timberio/vector:0.64.0-alpine
     restart: unless-stopped
     # Host networking: from a bridge network, the host's own Tailscale IP (where sonar listens on the ops VPS) is unreachable.
     network_mode: host
