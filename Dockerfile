@@ -1,6 +1,6 @@
 # One image: the server runs its TypeScript sources directly and serves the built web app.
 # Build from the repo root: docker build -t sonar .
-FROM node:26.12.0-alpine AS builder
+FROM node:26.15.1-alpine AS builder
 RUN npm i -g corepack@latest && corepack enable
 WORKDIR /repo
 COPY . .
@@ -9,7 +9,7 @@ RUN pnpm --filter @sonar/web build
 # Self-contained server package with production node_modules -> /prod.
 RUN pnpm deploy --filter=@sonar/server --prod /prod
 
-FROM node:26.12.0-alpine
+FROM node:26.15.1-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3100
