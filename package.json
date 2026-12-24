@@ -3,12 +3,12 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "packageManager": "pnpm@12.11.2",
+  "packageManager": "pnpm@12.30.1",
   "description": "Self-hosted logs, errors and product analytics for my apps",
   "license": "FSL-1.1-MIT",
   "engines": {
     "node": "26.15.1",
-    "pnpm": "12.11.2"
+    "pnpm": "12.30.1"
   },
   "scripts": {
     "dev:server": "pnpm --filter @sonar/server dev",
