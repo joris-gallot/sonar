@@ -48,7 +48,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:18.7
+        image: postgres:19.0
         env:
           POSTGRES_USER: sonar
           POSTGRES_PASSWORD: sonar
