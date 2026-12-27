@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site } from '@/composables/useTraffic'
-import { Check, Copy, Trash2 } from '@lucide/vue'
+import { Check, Copy, Pencil, Trash2 } from '@lucide/vue'
 import { useClipboard } from '@vueuse/core'
 import { ref } from 'vue'
 import { Button } from '@/components/ui/button'
@@ -37,6 +37,31 @@ async function create(): Promise<void> {
   }
   catch (err) {
     error.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+const editing = ref<{ id: string, name: string, domains: string }>()
+const editError = ref('')
+
+function startEdit(site: Site): void {
+  editError.value = ''
+  editing.value = { id: site.id, name: site.name, domains: site.domains.join(', ') }
+}
+
+async function saveEdit(): Promise<void> {
+  const target = editing.value
+  if (!target)
+    return
+  editError.value = ''
+  try {
+    await saveSite.mutateAsync({
+      id: target.id,
+      input: { name: target.name.trim(), domains: target.domains.split(',').map(d => d.trim()).filter(Boolean) },
+    })
+    editing.value = undefined
+  }
+  catch (err) {
+    editError.value = err instanceof Error ? err.message : String(err)
   }
 }
 
@@ -90,9 +115,29 @@ function remove(site: Site): void {
     </p>
     <ul v-else class="mt-5 divide-y rounded-md border">
       <li v-for="site in sites.data.value" :key="site.id" class="grid grid-cols-1 gap-1.5 px-3 py-2.5">
-        <div class="flex items-center gap-3 text-sm">
+        <form v-if="editing?.id === site.id" class="grid gap-2" @submit.prevent="saveEdit" @keydown.esc.prevent="editing = undefined">
+          <div class="grid gap-2 sm:grid-cols-2">
+            <Input v-model="editing.name" class="h-8" autocomplete="off" :aria-label="`New name for ${site.name}`" autofocus required />
+            <Input v-model="editing.domains" class="h-8" autocomplete="off" :aria-label="`Domains of ${site.name}`" placeholder="Any domain" />
+          </div>
+          <p v-if="editError" class="text-sm text-destructive" role="alert">
+            {{ editError }}
+          </p>
+          <div class="flex gap-2">
+            <Button type="submit" size="sm" :disabled="saveSite.isPending.value">
+              Save
+            </Button>
+            <Button type="button" variant="ghost" size="sm" @click="editing = undefined">
+              Cancel
+            </Button>
+          </div>
+        </form>
+        <div v-else class="flex items-center gap-3 text-sm">
           <span class="min-w-0 flex-1 truncate font-medium">{{ site.name }}</span>
           <span class="truncate text-xs text-muted-foreground">{{ site.domains.length ? site.domains.join(', ') : 'Any domain' }}</span>
+          <Button variant="ghost" size="icon" class="size-8" :aria-label="`Edit ${site.name}`" title="Edit" @click="startEdit(site)">
+            <Pencil class="size-3.5" />
+          </Button>
           <Button variant="ghost" size="icon" class="size-8" :aria-label="`Delete ${site.name}`" title="Delete" @click="remove(site)">
             <Trash2 class="size-3.5" />
           </Button>

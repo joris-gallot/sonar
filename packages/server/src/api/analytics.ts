@@ -28,6 +28,10 @@ const rangeSchema = z.object({
 
 const siteId = z.uuid()
 
+function isUniqueViolation(err: unknown): boolean {
+  return (err as { cause?: { code?: string } }).cause?.code === '23505'
+}
+
 /** The period just before, as long: what the metrics are compared with. */
 function previousOf(from: Date, to: Date) {
   const span = to.getTime() - from.getTime()
@@ -41,17 +45,24 @@ export const analyticsApi = new Hono()
       return c.json(await createSite(c.req.valid('json')), 201)
     }
     catch (err) {
-      if ((err as { cause?: { code?: string } }).cause?.code === '23505')
+      if (isUniqueViolation(err))
         return c.json({ error: 'A site with this name or id already exists.' }, 409)
       throw err
     }
   })
   .put('/sites/:id', validJson(siteSchema), async (c) => {
     const id = siteId.safeParse(c.req.param('id'))
-    const row = id.success && await updateSite(id.data, c.req.valid('json'))
-    if (!row)
-      return c.json({ error: 'Not found' }, 404)
-    return c.json(row, 200)
+    try {
+      const row = id.success && await updateSite(id.data, c.req.valid('json'))
+      if (!row)
+        return c.json({ error: 'Not found' }, 404)
+      return c.json(row, 200)
+    }
+    catch (err) {
+      if (isUniqueViolation(err))
+        return c.json({ error: 'A site with this name already exists.' }, 409)
+      throw err
+    }
   })
   .delete('/sites/:id', async (c) => {
     const id = siteId.safeParse(c.req.param('id'))
