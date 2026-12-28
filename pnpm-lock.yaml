@@ -293,8 +293,8 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5
       reka-ui:
-        specifier: ^2.12.0
-        version: 2.12.0(vue@3.5.48(typescript@6.0.3))
+        specifier: ^2.13.0
+        version: 2.13.1(vue@3.5.48(typescript@6.0.3))
       vue:
         specifier: ^3.5.48
         version: 3.5.48(typescript@6.0.3)
@@ -2897,10 +2897,17 @@ packages:
     resolution: {integrity: sha512-EWV80YgFaVgFrjGCAsV7oybp4GOxbls5RzBg8OB0nKEVXsBJR1JlV8Di1JhCROg3MzTfe1RI8yitIm1eOs68iA==}
     hasBin: true
 
-  reka-ui@2.12.0:
-    resolution: {integrity: sha512-MRH1Pn913Ddh/3z9AklI5AykWAkeCCkNcBBDRomCF6jW4liVlXUWwXLFYi8IgXWt7OAPO1wmOBMEvuO2Rgp9cw==}
+  reka-ui@2.13.1:
+    resolution: {integrity: sha512-jxo7iKQEtTOEkEubRCZBD/Zq/gXbkyJ7ttZPKeVc5fpCYoSWfcbvvmuHz0nogrCHwKgH6XDvF5nEleioXh8XCw==}
     peerDependencies:
+      '@nuxt/kit': '>=3.0.0'
+      '@nuxt/schema': '>=3.0.0'
       vue: '>= 3.5.22'
+    peerDependenciesMeta:
+      '@nuxt/kit':
+        optional: true
+      '@nuxt/schema':
+        optional: true
 
   remove-accents@0.5.0:
     resolution: {integrity: sha512-8g3/Otx1eJaVD12e31UbJj1YzdtVvzH85HV7t+9MJYk/u3XmkOUJ5Ys9wQrf9PCPK8+xn4ymzqYCiZl6QWKn+A==}
@@ -5968,7 +5975,7 @@ snapshots:
     dependencies:
       jsesc: 3.1.0
 
-  reka-ui@2.12.0(vue@3.5.48(typescript@6.0.3)):
+  reka-ui@2.13.1(vue@3.5.48(typescript@6.0.3)):
     dependencies:
       '@floating-ui/vue': 2.0.2(vue@3.5.48(typescript@6.0.3))
       '@internationalized/date': 3.12.4
