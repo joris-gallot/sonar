@@ -21,7 +21,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "hono": "^5.0.6",
-    "reka-ui": "^2.13.0",
+    "reka-ui": "^2.13.1",
     "vue": "^3.5.48",
     "vue-router": "^5.7.7"
   },
