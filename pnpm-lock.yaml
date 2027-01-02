@@ -272,8 +272,8 @@ importers:
         specifier: ^5.3.2
         version: 5.3.2
       '@lucide/vue':
-        specifier: ^1.96.0
-        version: 1.96.0(vue@3.5.48(typescript@6.0.3))
+        specifier: ^1.97.0
+        version: 1.98.0(vue@3.5.48(typescript@6.0.3))
       '@tanstack/vue-query':
         specifier: ^5.109.0
         version: 5.109.0(vue@3.5.48(typescript@6.0.3))
@@ -699,8 +699,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@lucide/vue@1.96.0':
-    resolution: {integrity: sha512-d7vCKQX8XcYbZHMWEn26w2hkc4uWuqKypY7ig8lt7TSixmMhM0itGukE7M7MM00Jq6ImmwsZozTzpAPRy7vjYg==}
+  '@lucide/vue@1.98.0':
+    resolution: {integrity: sha512-iaGR86AXOMQT/GN+yZGIE0yMG03mgeYkg60evo4G2DH9rHviYJlRYfdWrGt2O3mOwaJI1BJ7UW0+ql7dQ86M5A==}
     peerDependencies:
       vue: '>=3.0.1'
 
@@ -3770,7 +3770,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lucide/vue@1.96.0(vue@3.5.48(typescript@6.0.3))':
+  '@lucide/vue@1.98.0(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       vue: 3.5.48(typescript@6.0.3)
 
